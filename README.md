@@ -1,22 +1,18 @@
-# Einkauf Projekt
+# Einkauf
 
-Dieses Projekt wurde aus der PHPTemplate Vorlage erstellt. Um weitere Anpassungen vorzunehmen, folgen Sie den Anweisungen:
+Gemeinsam genutzte Einkaufzettel als mobile Web-App (PHP 8.5, Twig, MySQL).
+Anmeldung über persönliche Login-Links, Änderungen werden offline vorgemerkt und synchronisiert.
 
-### 1. Konfiguration
-- **`public/config-template.php`**: Passen Sie hier den Standardwert für `SESSION_NAME` (Zeile 50) an, um Konflikte mit anderen Projekten auf demselben Server zu vermeiden.
+## Installation
 
-### 2. Metadaten & Manifest
-- **`public/site.webmanifest`**: Ändern Sie `name` (Zeile 2) und `short_name` (Zeile 3) auf den Namen Ihres neuen Projekts.
-- **`public/composer.json`**: Passen Sie den Projektnamen `"name": "snissel/phptemplate"` (Zeile 2) und den Autor (Zeile 28) an.
-- **`package.json`**: Ändern Sie den Namen `"name": "phpteamplate-tests"` (Zeile 2).
+1. `cd public && composer install`
+2. Webserver-Document-Root auf `public/` zeigen lassen.
+3. Leere MySQL-Datenbank anlegen und die Seite aufrufen – der Installer erzeugt `public/config.php`,
+   das Schema und den ersten Admin.
 
-### 3. Design & Templates
-- **`public/css/style.css`**: Passen Sie ggf. Farben und Stile an.
+## Entwicklung
 
-### 4. Tests & Entwicklung
-- **`playwright.config.ts`**: Passen Sie die `baseURL` (Zeile 13) an Ihre lokale Entwicklungs-URL an.
-- **`tests/e2e/app.spec.ts`**: Ändern Sie die Beschreibungen in den Tests (z. B. Zeile 3: `test.describe('PHP Template App', ...)`).
-- **`run_playwright.sh`**: Falls Sie automatisierte E2E-Tests nutzen, passen Sie hier ggf. `DB_USER` und `DB_PASS` (Zeilen 6-7) für die Test-Datenbank an.
+- Leitfaden mit Befehlen, Regeln und Fallstricken: [CLAUDE.md](CLAUDE.md)
+- Fachlichkeit, Architektur und Datenmodell: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
 
-### 5. Datenbank
-- **`public/sql/schema.sql`**: Definieren Sie hier Ihr initiales Datenbankschema für das neue Projekt.
+Tests: `./run_unittest.sh` und `./run_playwright.sh --project=chromium`.
