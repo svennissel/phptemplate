@@ -3,14 +3,14 @@ import { test, expect } from '@playwright/test';
 test.describe('Shopping List Suggestions Selection', () => {
     const testUserHash = 'test-user-hash-123456';
 
-    test('should NOT add item immediately when selecting from suggestions', async ({ page }) => {
+    async function prepareSuggestion(page, listName: string) {
         // Login
         await page.goto(`/login.php?hash=${testUserHash}`);
         await page.goto('/start.php');
 
         // Create a list
         await page.click('button[aria-label="Neuen Einkaufzettel erstellen"]');
-        await page.fill('#list-name', 'Test Selection');
+        await page.fill('#list-name', listName);
         await page.click('button:has-text("Erstellen")');
 
         // Add an item (Milch)
@@ -36,26 +36,40 @@ test.describe('Shopping List Suggestions Selection', () => {
             return datalist && datalist.options.length > 0;
         });
 
-        // Trigger input with the exact value 'Milch' to simulate selection
-        // In Playwright, selecting from datalist is tricky. 
-        // We can simulate it by setting the value and firing the 'input' event.
-        await input.evaluate((el) => {
+        return input;
+    }
+
+    test('should add item immediately when selecting from suggestions', async ({ page }) => {
+        const input = await prepareSuggestion(page, 'Test Selection');
+
+        // Simulate datalist selection: browsers fire an input event with
+        // inputType 'insertReplacementText' (Chrome: no inputType at all)
+        await input.evaluate((el: HTMLInputElement) => {
             el.value = 'Milch';
-            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' }));
         });
 
-        // Check that the item was NOT added immediately (it should NOT appear in the list yet)
+        await expect(page.locator('.shopping-item .card-title')).toHaveText('Milch');
+        await page.waitForTimeout(1000);
+        await expect(page.locator('.shopping-item')).toHaveCount(1);
+        await expect(input).toHaveValue('');
+    });
+
+    test('should NOT add item immediately when typed text equals a suggestion', async ({ page }) => {
+        const input = await prepareSuggestion(page, 'Test Typing');
+
+        // Type the rest of the word manually
+        await input.press('End');
+        await input.pressSequentially('lch', { delay: 400 });
+        await page.waitForTimeout(1000);
+
         await expect(page.locator('.shopping-item')).toHaveCount(0);
         await expect(input).toHaveValue('Milch');
 
-        // Now press Enter to add it manually
+        // Enter adds it
         await page.keyboard.press('Enter');
-
-        // Check if the item was added after manual confirmation
         await expect(page.locator('.shopping-item .card-title')).toHaveText('Milch');
         await expect(page.locator('.shopping-item')).toHaveCount(1);
-        
-        // Verify input is reset
         await expect(input).toHaveValue('');
     });
 });

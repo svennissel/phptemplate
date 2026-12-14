@@ -151,6 +151,20 @@
                 const q = this.value.trim();
                 const listId = {{ currentList.id|default(0) }};
 
+                // Auswahl aus der Datalist erkennen: Browser lösen dabei ein input-Event
+                // ohne inputType (Chrome) bzw. mit 'insertReplacementText' aus.
+                // Beim normalen Tippen ist inputType z.B. 'insertText' – dann nicht sofort hinzufügen.
+                const isSuggestionSelection = !e.inputType || e.inputType === 'insertReplacementText';
+                if (isSuggestionSelection && q.length > 0) {
+                    const selected = Array.from(suggestionsDatalist.options).some(o => o.value === q);
+                    if (selected) {
+                        clearTimeout(timeout);
+                        suggestionsDatalist.innerHTML = '';
+                        addItemForm.requestSubmit();
+                        return;
+                    }
+                }
+
                 clearTimeout(timeout);
                 
                 if (q.length < 1 || listId === 0) {
