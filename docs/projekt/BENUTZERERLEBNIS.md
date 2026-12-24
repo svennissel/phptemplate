@@ -25,6 +25,7 @@ Die App wird im Laden benutzt: einhändig, in Eile, oft mit schlechtem Netz. Dar
 ## Android-App
 
 - Eingabefeld und Vorschläge liegen unten, erreichbar mit dem Daumen. Zwischen Listen wird gewischt oder getippt.
+- Der Kopf ist eine einzige Zeile: Bei mehreren Listen stehen die Tabs anstelle des Titels. Der Platz gehört den Artikeln.
 - Die zuletzt gezeigte Liste erscheint beim nächsten Start sofort, ohne Ladeanzeige.
 - Ohne Netz steht oben ruhig „Offline · 3 Änderungen ausstehend“. Gesperrt ist nur, was wirklich Netz braucht.
 - Im Widget wird nicht gelöscht, weil dort kein „Rückgängig“ möglich ist.

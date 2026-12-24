@@ -58,7 +58,7 @@ class ScreenTest {
             override fun undoDelete(item: Item) = runBlocking { store.undoDelete(item.uuid) }
             override fun suggestions(listUuid: String) = store.suggestions(listUuid)
         }
-        val states = combine(store.lists, store.items, store.users, store.pendingCount, flowOf(online), ::ShoppingState)
+        val states = combine(store.lists, store.items, store.pendingCount, flowOf(online), ::ShoppingState)
         compose.setContent {
             val state by states.collectAsState(null)
             EinkaufTheme { state?.let { ShoppingScreen(it, Me(1, "Anna", false), actions) } }
@@ -111,6 +111,10 @@ class ScreenTest {
         compose.onNode(hasSetTextAction() and hasText("Name")).performTextInput("Baumarkt")
         compose.onNodeWithText("Erstellen").performClick()
         waitFor("Nichts einzukaufen.\nFüge unten den ersten Artikel hinzu.")
+        // Der Name steht nur im Tab, nicht zusätzlich als Titel.
+        compose.onNodeWithText("Baumarkt").assertIsDisplayed()
+        compose.onNodeWithText("Supermarkt").performClick()
+        waitFor("Milch")
     }
 
     @Test

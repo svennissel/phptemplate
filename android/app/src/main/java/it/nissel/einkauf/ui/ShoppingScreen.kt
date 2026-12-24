@@ -10,7 +10,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,7 +76,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.nissel.einkauf.ListRequest
@@ -89,7 +87,6 @@ import it.nissel.einkauf.data.MAX_ITEM_NAME
 import it.nissel.einkauf.data.MAX_LIST_NAME
 import it.nissel.einkauf.data.ShoppingList
 import it.nissel.einkauf.data.Suggestion
-import it.nissel.einkauf.data.User
 import it.nissel.einkauf.data.matchingSuggestions
 import it.nissel.einkauf.sync.Me
 import it.nissel.einkauf.update.UpdateState
@@ -102,7 +99,6 @@ import kotlinx.coroutines.launch
 data class ShoppingState(
     val lists: List<ShoppingList>,
     val items: Map<String, List<Item>>,
-    val users: Map<Int, User>,
     val pending: Int,
     val online: Boolean,
 )
@@ -122,7 +118,7 @@ fun ShoppingRoute(me: Me, request: ListRequest?, requestDone: () -> Unit, openPr
     val context = LocalContext.current
     val app = context.app
     val state by remember {
-        combine(app.store.lists, app.store.items, app.store.users, app.store.pendingCount, app.sync.online, ::ShoppingState)
+        combine(app.store.lists, app.store.items, app.store.pendingCount, app.sync.online, ::ShoppingState)
     }.collectAsStateWithLifecycle(null)
     val actions = remember {
         object : ShoppingActions {
@@ -185,7 +181,6 @@ fun ShoppingScreen(
     val pager = rememberPagerState(lists.indexOfFirst { it.uuid == startList }.coerceAtLeast(0)) { lists.size }
     val focus = remember { FocusRequester() }
     var createList by rememberSaveable { mutableStateOf(false) }
-    var showUser by remember { mutableStateOf<User?>(null) }
     // Welche Liste gezeigt werden soll, sobald sie in der Datenbank steht.
     var target by rememberSaveable { mutableStateOf<String?>(null) }
     var highlight by remember { mutableStateOf<String?>(null) }
@@ -220,16 +215,16 @@ fun ShoppingScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(current?.name ?: "Einkauf", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                actions = {
-                    // Wer sonst noch etwas eingetragen hat. Das eigene Bild steht rechts am Profil.
-                    val participants = state.items[current?.uuid].orEmpty().mapNotNull { it.userId }.distinct()
-                        .filter { it != me.id }.mapNotNull(state.users::get)
-                    participants.take(3).forEach { user ->
-                        Box(Modifier.clickable(onClickLabel = "Groß anzeigen") { showUser = user }.padding(4.dp).semantics { contentDescription = user.name }) {
-                            Avatar(user.name, user.image, 32.dp)
-                        }
+                // Bei mehreren Listen ersetzen die Tabs den Titel, der Platz gehört den Artikeln.
+                title = {
+                    if (state.lists.size > 1) {
+                        ListTabs(state.lists, pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
+                    } else {
+                        Text(current?.name ?: "Einkauf", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                },
+                expandedHeight = 48.dp,
+                actions = {
                     IconButton({ createList = true }) { Icon(painterResource(R.drawable.ic_new_list), "Neuer Einkaufzettel") }
                     IconButton(openProfile) {
                         Box {
@@ -248,17 +243,6 @@ fun ShoppingScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            if (state.lists.size > 1) {
-                PrimaryScrollableTabRow(pager.currentPage.coerceAtMost(state.lists.lastIndex), edgePadding = 8.dp) {
-                    state.lists.forEachIndexed { index, list ->
-                        Tab(
-                            selected = index == pager.currentPage,
-                            onClick = { scope.launch { pager.animateScrollToPage(index) } },
-                            text = { Text(list.name, Modifier.widthIn(max = 160.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        )
-                    }
-                }
-            }
             SyncHint(state.online, state.pending)
             if (current == null) {
                 EmptyHint("Noch kein Einkaufzettel vorhanden.\nLege oben den ersten an.")
@@ -277,12 +261,18 @@ fun ShoppingScreen(
             scope.launch { target = actions.createList(name) }
         }
     }
-    showUser?.let { user ->
-        Dialog({ showUser = null }) {
-            Column(Modifier.clickable { showUser = null }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Avatar(user.name, user.image, 240.dp)
-                Text(user.name, Modifier.padding(12.dp), MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.titleLarge)
-            }
+}
+
+@Composable
+private fun ListTabs(lists: List<ShoppingList>, selected: Int, select: (Int) -> Unit) {
+    PrimaryScrollableTabRow(selected.coerceAtMost(lists.lastIndex), edgePadding = 0.dp, divider = {}) {
+        lists.forEachIndexed { index, list ->
+            Tab(
+                selected = index == selected,
+                onClick = { select(index) },
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = { Text(list.name, Modifier.widthIn(max = 160.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
         }
     }
 }

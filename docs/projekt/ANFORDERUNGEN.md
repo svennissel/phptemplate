@@ -39,7 +39,7 @@ Es gibt eine Web-App und eine Android-App auf denselben Daten. Ohne Zusatz gilt 
 | FA-303 | Ein erledigter Eintrag wird gelöscht und ist 3 Sekunden lang mit „Rückgängig“ zurückholbar. Ein Seitenwechsel verhindert das Löschen nicht. | Test |
 | FA-304 | Hinzufügen, Menge und Löschen funktionieren im Web auch über Formulare ohne JavaScript. | Test |
 | FA-305 | Lange Wörter werden umbrochen, die Seite scrollt nie seitlich. | Test |
-| FA-306 | Die Kopfzeile zeigt, wer Einträge auf der Liste hat. Ein Profilbild lässt sich groß ansehen. | Test |
+| FA-306 | Web-App: Die Kopfzeile zeigt, wer Einträge auf der Liste hat. Ein Profilbild lässt sich groß ansehen. | Test |
 | FA-307 | Steht ein Artikel schon auf der Liste, wird er hervorgehoben statt doppelt angelegt. Ein begonnenes Löschen wird dabei zurückgenommen. Tragen zwei Personen offline dasselbe ein, bleibt ein Eintrag mit der größeren Menge. | Test |
 
 ## Vorschläge
