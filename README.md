@@ -1,18 +1,15 @@
 # Einkauf
 
-Gemeinsam genutzte Einkaufzettel als mobile Web-App (PHP 8.5, Twig, MySQL).
-Anmeldung über persönliche Login-Links, Änderungen werden offline vorgemerkt und synchronisiert.
+Gemeinsam genutzte Einkaufzettel für die Familie: mobile Web-App (PHP 8.5, Twig, MariaDB) und native, offlinefähige Android-App (Kotlin,
+Compose).
 
-## Installation
+```bash
+./dev setup    # einmalig, braucht Docker und mkcert
+./dev start    # App unter https://localhost:8473
+./dev check    # alle Prüfungen und Tests
+./dev          # alle Befehle
+```
 
-1. `cd public && composer install`
-2. Webserver-Document-Root auf `public/` zeigen lassen.
-3. Leere MySQL-Datenbank anlegen und die Seite aufrufen – der Installer erzeugt `public/config.php`,
-   das Schema und den ersten Admin.
-
-## Entwicklung
-
-- Leitfaden mit Befehlen, Regeln und Fallstricken: [CLAUDE.md](CLAUDE.md)
-- Fachlichkeit, Architektur und Datenmodell: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
-
-Tests: `./run_unittest.sh` und `./run_playwright.sh --project=chromium`.
+- Einrichtung auf einem Server und Veröffentlichung: [docs/projekt/BETRIEB.md](docs/projekt/BETRIEB.md)
+- Dokumentation: [docs/README.md](docs/README.md)
+- Vorgaben für KI-Agenten: [AGENTS.md](AGENTS.md)

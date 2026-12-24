@@ -1,0 +1,40 @@
+# Benutzererlebnis
+
+Die App wird im Laden benutzt: einhändig, in Eile, oft mit schlechtem Netz. Daran misst sich jede Entscheidung.
+
+## Grundsätze
+
+1. **Sofort reagieren.** Jede Eingabe ändert die Anzeige unmittelbar. Der Server wird im Hintergrund informiert.
+2. **Nie blockieren.** Fehlendes Netz verhindert keine Bedienung des Einkaufzettels.
+3. **Fehler verzeihen.** Löschen ist zurückholbar statt durch Rückfragen gebremst. Nur Unwiderrufliches (Benutzer löschen) fragt nach.
+4. **Wenig tippen.** Vorschläge decken den Normalfall ab, das Eingabefeld bleibt nach dem Hinzufügen bereit.
+5. **Keine Überraschungen.** Der Zurück-Knopf schließt zuerst den offenen Dialog. Getippter Text löst nie von allein etwas aus.
+
+## Muster
+
+| Situation | Verhalten |
+|---|---|
+| Eintrag hinzufügen | erscheint am Ende der Liste, bis zur Bestätigung durch den Server leicht gekennzeichnet |
+| Eintrag erledigen | wird durchgestrichen, 3 Sekunden „Rückgängig“, dann entfernt |
+| Artikel steht schon da | hinscrollen und kurz lila hervorheben, keine Meldung |
+| Änderungen stehen aus | kleines, ruhiges Symbol; keine Meldung, keine Sperre |
+| Eingabe fehlerhaft | Meldung in einfachem Deutsch direkt auf der Seite |
+| Wichtige Aktion | Dialog statt neuer Seite |
+| Leere Liste | kurzer Satz, was als Nächstes zu tun ist |
+
+## Android-App
+
+- Eingabefeld und Vorschläge liegen unten, erreichbar mit dem Daumen. Zwischen Listen wird gewischt oder getippt.
+- Die zuletzt gezeigte Liste erscheint beim nächsten Start sofort, ohne Ladeanzeige.
+- Ohne Netz steht oben ruhig „Offline · 3 Änderungen ausstehend“. Gesperrt ist nur, was wirklich Netz braucht.
+- Im Widget wird nicht gelöscht, weil dort kein „Rückgängig“ möglich ist.
+- Updates stören nie beim Einkaufen. Ein Punkt am Profilbild zeigt, dass eines bereitliegt.
+
+## Sprache
+
+Deutsch, kurz, ohne Fachbegriffe. Schaltflächen benennen die Wirkung („Speichern“, „Benutzer löschen“), nicht „OK“.
+
+## Zugänglichkeit
+
+Schaltflächen nur mit Symbol tragen ein `aria-label`. Zustände werden nicht allein durch Farbe gezeigt.
+Zielgröße für neue Bedienelemente: mindestens 44 × 44 Pixel.
