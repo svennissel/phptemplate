@@ -15,6 +15,7 @@ final class Browser
     public function __construct(
         private readonly string $basis = 'http://einkauf.test/',
         private readonly string $zugang = '',
+        private readonly string $geraet = '',
     ) {}
 
     public function get(string $pfad): self
@@ -50,7 +51,10 @@ final class Browser
         curl_setopt_array($curl, $optionen + [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 10,
-            CURLOPT_HTTPHEADER => $this->zugang === '' ? [] : ['X-Einkauf-Zugang: ' . $this->zugang],
+            CURLOPT_HTTPHEADER => array_merge(
+                $this->zugang === '' ? [] : ['X-Einkauf-Zugang: ' . $this->zugang],
+                $this->geraet === '' ? [] : ['X-Einkauf-Geraet: ' . $this->geraet],
+            ),
             CURLOPT_COOKIE => http_build_query($this->cookies, '', '; ', PHP_QUERY_RFC3986),
             CURLOPT_HEADERFUNCTION => function ($curl, string $zeile): int {
                 if (stripos($zeile, 'Location:') === 0) {

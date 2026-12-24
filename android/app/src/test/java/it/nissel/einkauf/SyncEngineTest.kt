@@ -72,6 +72,17 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `FA-1007 Die Kennung für Push geht mit dem Abgleich zum Server`() = runBlocking {
+        assertTrue(store.setDevice("geraet-1234"))
+        assertFalse(store.setDevice("geraet-1234"))
+        answer(response(null))
+        engine.sync()
+        assertEquals("geraet-1234", server.takeRequest().headers["X-Einkauf-Geraet"])
+        store.signOut()
+        assertNull(store.device())
+    }
+
+    @Test
     fun `Verlorene Antwort führt zur Wiederholung mit derselben Kennung`() = runBlocking {
         store.addItem(LIST, "Brot")
         server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.ShutdownConnection).build())

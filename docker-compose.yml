@@ -33,6 +33,7 @@ services:
     volumes:
       - ./public:/srv/app/public
       - ./.lokal/tls:/srv/tls:ro # angelegt von ./dev start
+      - ./.lokal/firebase:/srv/app/einkauf-firebase:ro # angelegt von ./dev push-key
     depends_on:
       db: { condition: service_healthy }
 

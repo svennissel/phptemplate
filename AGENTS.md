@@ -17,6 +17,7 @@ Alles läuft über `./dev`; ohne Angabe zeigt es alle Befehle. Nötig ist Docker
 ./dev start                 # App unter https://localhost:8473, zeigt Login-Links
 ./dev test php --filter X   # schnell, während der Arbeit
 ./dev test e2e tests/e2e/offline.spec.ts
+./dev android-start         # Emulator mit der App starten
 ./dev android-test          # nur die Android-App
 ./dev check                 # alles; muss vor dem Abschluss bestehen
 ```

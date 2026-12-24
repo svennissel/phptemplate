@@ -11,8 +11,10 @@ testumgebung_starten() {
 
 testcode_uebertragen() {
     config_erzeugen test-db einkauf_test root test ../cache/twig > build/config.test.php
+    # Statt Firebase antwortet tests/hilfsmittel/firebase.php
+    echo "const PUSH_SERVER = 'http://127.0.0.1:8099';" >> build/config.test.php
     compose exec -T test-web bash -euc '
-        rm -rf /srv/abdeckung/* /srv/app/cache /srv/app/public/uploads /srv/installer/cache /srv/installer/public/config.php
+        rm -rf /srv/abdeckung/* /srv/app/cache /srv/app/einkauf-firebase /srv/app/public/uploads /srv/installer/cache /srv/installer/public/config.php
         rsync -rltO --delete --exclude=/config.php --exclude=/uploads /repo/public/ /srv/app/public/
         rsync -rltO --delete /repo/tests /repo/phpunit.xml /repo/scripts /srv/app/
         rsync -rltO --delete --exclude=/config.php --exclude=/uploads /repo/public/ /srv/installer/public/

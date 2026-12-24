@@ -54,7 +54,7 @@ class SyncEngine(private val store: ShoppingStore, private val api: Api) {
                 val batch = due.take(BATCH)
                 // Nach eigenen Änderungen immer den vollen Stand holen: Er ersetzt die vorläufige lokale Anwendung.
                 val knownState = if (batch.isEmpty()) store.knownState() else null
-                val response = api.sync(access, SyncRequest(knownState, batch.map { it.toDto() }))
+                val response = api.sync(access, SyncRequest(knownState, batch.map { it.toDto() }), store.device())
                 // Inzwischen abgemeldet: Die Antwort gehört nicht mehr zu diesen Daten.
                 val rejected = store.applyResponse(batch, response, access) ?: return@withLock false
                 if (rejected > 0) _rejected.tryEmit(rejected)

@@ -84,12 +84,12 @@ class InstallationTest extends IntegrationsTest
     public function testFehlerhafteMigrationWirdNichtUebersprungen(): void
     {
         $this->browser->post('installer.php', self::FORMULAR);
-        $datei = self::VERZEICHNIS . 'sql/migration_v6.sql';
+        $datei = self::VERZEICHNIS . 'sql/migration_v7.sql';
         file_put_contents($datei, "UPDATE meta_info SET value = value;\nALTER TABLE gibt_es_nicht ADD COLUMN x INT;");
         try {
             self::assertSame(500, $this->browser->get('login.php')->status);
             $version = $this->db('einkauf_installer')->query("SELECT value FROM meta_info WHERE `key` = 'schema_version'")->fetchColumn();
-            self::assertSame('5', $version);
+            self::assertSame('6', $version);
         } finally {
             unlink($datei);
         }

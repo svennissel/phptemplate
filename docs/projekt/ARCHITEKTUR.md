@@ -6,7 +6,7 @@ Was die App leisten muss, steht in [ANFORDERUNGEN.md](ANFORDERUNGEN.md), wie man
 
 | Bereich | Technik |
 |---|---|
-| Server | PHP ≥ 8.5 (Extensions: pdo, intl, gd, zlib), Apache, kein Framework |
+| Server | PHP ≥ 8.5 (Extensions: pdo, intl, gd, zlib; für Push curl, openssl), Apache, kein Framework |
 | Templates | Twig 3 (Autoescape `html`, eigene Funktion `asset()`) |
 | Datenbank | MySQL/MariaDB, InnoDB, utf8mb4 |
 | Frontend | JavaScript ohne Framework und Build-Schritt, IndexedDB-Warteschlange (`js/db.js`), Croppie für Bildzuschnitt |
@@ -83,7 +83,7 @@ Die Liste wird immer auf dem Server gerendert; offline gilt nur die Warteschlang
   sortiert nach `usage_count DESC, last_added_at DESC`, max. 10.
 - Das Eingabefeld lädt Vorschläge 300 ms nach der letzten Eingabe in eine `<datalist>`.
 
-### 2.5 Datenmodell (Schema-Version 5)
+### 2.5 Datenmodell (Schema-Version 6)
 
 ```
 meta_info(key PK, value)                          – schema_version
@@ -94,6 +94,8 @@ shopping_list_items(id PK, uuid UNIQUE NULL, list_id FK→shopping_lists ON DELE
 shopping_item_usage(PK(list_id, name), list_id FK→shopping_lists ON DELETE CASCADE,
                     usage_count, last_added_at)
 applied_operations(op_id PK, user_id, status, item_uuid, target_uuid, applied_at)
+push_devices(id PK, user_id FK→users ON DELETE CASCADE, seen_at)
+push_token(id PK = 1, token, expires_at)
 ```
 
 `uuid` darf leer sein, damit älterer Code weiter Zeilen anlegen kann; der Sync der App ergänzt fehlende Werte.
@@ -152,6 +154,17 @@ POST users.php    {action: save|delete, id?, name?, is_admin?} → neue Liste
 
 Der vollständige Stand statt einzelner Unterschiede ist Absicht, siehe [Entscheidung 0003](../entscheidungen/0003-synchronisation.md).
 
+### 3.3 Push
+
+`includes/push.php` weckt über Firebase alle anderen Apps, sobald sich etwas geändert hat. `queuePush()` steht in den vier schreibenden
+Funktionen von `includes/shopping.php` und gilt damit für alle Schreibwege. Gesendet wird einmal am Ende der Anfrage, unter PHP-FPM erst
+nach der Antwort. Fehler landen im Protokoll und stören das Speichern nie.
+
+- Die App schickt ihre Firebase-Kennung beim Abgleich im Header `X-Einkauf-Geraet` mit. Der Server merkt sie sich in `push_devices`.
+- Meldet Firebase ein Gerät als abgemeldet, wird es gelöscht, ebenso nach 90 Tagen ohne Abgleich.
+- Die Nachricht enthält nur `type: sync`, nie Artikel oder Namen. Die App gleicht danach wie gewohnt ab.
+- Das Dienstkonto liegt in `einkauf-firebase/dienstkonto.json` neben dem Web-Verzeichnis. Fehlt es, ist Push aus und alles andere läuft weiter.
+
 ## 4. Android-App
 
 Kotlin, Jetpack Compose mit Material 3, Room, WorkManager, OkHttp, Coil, Glance. Ordner `android/`, ab Android 12.
@@ -166,7 +179,7 @@ Compose-Oberfläche ──beobachtet──▶ ShoppingStore (Room)      ◀─�
 | Paket (`it.nissel.einkauf`) | Aufgabe |
 |---|---|
 | `data` | `ShoppingStore` ist die einzige Quelle der Oberfläche und kennt alle Offline-Regeln; `Database` die Tabellen |
-| `sync` | `Api` (HTTP), `SyncEngine` (Ablauf), `SyncWorker` (Hintergrund), `LoginLink` |
+| `sync` | `Api` (HTTP), `SyncEngine` (Ablauf), `SyncWorker` (Hintergrund), `Push` (Firebase), `LoginLink` |
 | `update` | `Updater` (suchen, laden, prüfen, installieren), `UpdateWorker`, `InstallReceiver` |
 | `ui` | Bildschirme. Sie warten nie auf das Netz, außer Profil und Benutzerverwaltung |
 | `widget` | Widget und Auswahl der Liste |
@@ -179,7 +192,7 @@ Compose-Oberfläche ──beobachtet──▶ ShoppingStore (Room)      ◀─�
 2. Der Serverstand ersetzt die lokalen Tabellen, danach werden noch offene Aufträge erneut angewandt. Deshalb springt nichts zurück.
 3. Nach eigenen Änderungen fordert die App immer den vollen Stand an (`known_state` leer), weil er die vorläufige Anwendung ersetzt.
 4. Abgeglichen wird bei App-Start, nach jeder Änderung, bei Rückkehr des Netzes und alle 5 Sekunden, bei Fehlern seltener.
-   Beim Verlassen der App übernimmt WorkManager offene Aufträge, mit Widget zusätzlich alle 15 Minuten.
+   Beim Verlassen der App übernimmt WorkManager offene Aufträge, mit Widget zusätzlich alle 15 Minuten. Eine Push-Nachricht löst sofort einen Abgleich aus.
 5. Löschen steht sofort in `outbox`, wird aber erst nach 3 Sekunden (`notBefore`) wirksam und gesendet.
 
 `401` gilt nur mit der JSON-Meldung unseres Servers als Abmeldung, damit WLAN-Anmeldeseiten niemanden abmelden. Offene Aufträge bleiben
@@ -195,4 +208,4 @@ direkt oder als Benachrichtigung. Android nimmt nur Dateien mit derselben Signat
 
 - Der Zugang liegt im privaten App-Speicher und ist von Cloud-Sicherung und Gerätewechsel ausgeschlossen.
 - Login-Links gelten nur für den fest eingebauten Server. Ein Link für eine andere Person fragt vor dem Wechsel nach.
-- Server-Adresse und Signaturschlüssel kommen beim Bauen aus `.deploy.conf` und `~/.config/einkauf/`.
+- Server-Adresse, Signaturschlüssel und Firebase-Angaben kommen beim Bauen aus `.deploy.conf` und `~/.config/einkauf/`.

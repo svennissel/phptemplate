@@ -152,6 +152,14 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
 
     suspend fun knownState(): String? = dao.meta(STATE)
 
+    /** Kennung dieser Installation bei Firebase, null ohne Push. */
+    suspend fun device(): String? = dao.meta(DEVICE)
+
+    /** @return true, wenn die Kennung neu ist */
+    suspend fun setDevice(id: String): Boolean = db.withTransaction {
+        (dao.meta(DEVICE) != id).also { if (it) dao.setMeta(Meta(DEVICE, id)) }
+    }
+
     /**
      * @param access Zugang, mit dem die Antwort geholt wurde
      * @return Anzahl der Änderungen, die der Server nicht übernehmen konnte, oder null, wenn inzwischen ein anderer Zugang gilt
@@ -235,5 +243,6 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
         private const val REVOKED = "revoked"
         private const val STATE = "state"
         private const val LAST_SYNC = "last_sync"
+        private const val DEVICE = "device"
     }
 }

@@ -10,7 +10,8 @@ hilfe_bei_bedarf "$0" "$@"
 abhaengigkeiten_pruefen
 
 zertifikat_sicherstellen
-docker compose up -d --wait --build db web
+mkdir -p .lokal/firebase
+docker compose up -d --wait --build --quiet-build db web
 if [[ ! -f public/config.php ]]; then
     meldung "public/config.php für die lokale Umgebung anlegen"
     config_erzeugen db einkauf einkauf einkauf "" > public/config.php

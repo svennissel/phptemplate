@@ -23,6 +23,7 @@ Jede Information steht nur an einer Stelle, alle anderen verlinken dorthin. `./d
 - [0002 Getrennte Testumgebung in Docker](entscheidungen/0002-testumgebung-in-docker.md)
 - [0003 Synchronisation mit vollständigem Stand](entscheidungen/0003-synchronisation.md)
 - [0004 Native Android-App mit eigenem Update-Weg](entscheidungen/0004-android-app.md)
+- [0005 Push über Firebase, gesendet mit reinem PHP](entscheidungen/0005-push.md)
 
 ## Aktuelle Arbeit
 

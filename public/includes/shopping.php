@@ -3,6 +3,7 @@
  * Hilfsfunktionen für Einkaufzettel (shopping lists).
  */
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/push.php';
 
 /**
  * Lädt alle Einkaufzettel (id, name) sortiert nach Erstellungsdatum.
@@ -105,6 +106,7 @@ function createShoppingList(string $name, ?string $uuid = null): ?int {
     $uuid ??= createUuid();
     $stmt = $pdo->prepare('INSERT INTO shopping_lists (name, uuid) VALUES (?, ?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)');
     $stmt->execute([$name, $uuid]);
+    queuePush();
     return (int)$pdo->lastInsertId();
 }
 
@@ -122,6 +124,7 @@ function addShoppingListItem(int $listId, string $name, ?int $userId = null, ?st
     }
     return inTransaction(function () use ($listId, $name, $userId, $uuid, $amount): ?array {
         global $pdo;
+        queuePush();
         // Sperrt die Liste, damit gleichzeitige Anfragen denselben Artikel nicht doppelt anlegen.
         $stmt = $pdo->prepare('SELECT id FROM shopping_lists WHERE id = ? FOR UPDATE');
         $stmt->execute([$listId]);
@@ -164,12 +167,14 @@ function changeShoppingListItemAmount(int $itemId, int $delta): void {
     $delta = max(-MAX_AMOUNT, min(MAX_AMOUNT, $delta));
     $stmt = $pdo->prepare('UPDATE shopping_list_items SET amount = LEAST(?, GREATEST(1, amount + ?)) WHERE id = ?');
     $stmt->execute([MAX_AMOUNT, $delta, $itemId]);
+    queuePush();
 }
 
 function deleteShoppingListItem(int $itemId): void {
     global $pdo;
     $stmt = $pdo->prepare('DELETE FROM shopping_list_items WHERE id = ?');
     $stmt->execute([$itemId]);
+    queuePush();
 }
 
 /**

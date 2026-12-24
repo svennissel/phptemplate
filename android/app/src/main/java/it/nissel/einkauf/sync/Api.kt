@@ -130,8 +130,9 @@ class RequestRejected(message: String) : Exception(message)
 /** Anbindung an api/v1/. Kein Netz und unbrauchbare Antworten kommen als [IOException]. */
 class Api(val server: HttpUrl, private val client: OkHttpClient = defaultClient()) {
 
-    suspend fun sync(access: String, request: SyncRequest): SyncResponse =
-        call(access, "api/v1/sync.php", json.encodeToString(request).toRequestBody(JSON_TYPE))
+    /** @param device Kennung für Push. Der Server merkt sie sich und weckt dieses Gerät nicht für eigene Änderungen. */
+    suspend fun sync(access: String, request: SyncRequest, device: String? = null): SyncResponse =
+        call(access, "api/v1/sync.php", json.encodeToString(request).toRequestBody(JSON_TYPE), device)
 
     suspend fun profile(access: String): Profile = call(access, "api/v1/profile.php")
 
@@ -171,8 +172,8 @@ class Api(val server: HttpUrl, private val client: OkHttpClient = defaultClient(
         return url
     }
 
-    private suspend inline fun <reified T> call(access: String?, path: String, body: RequestBody? = null): T {
-        val text = io { execute(access, path, body) }
+    private suspend inline fun <reified T> call(access: String?, path: String, body: RequestBody? = null, device: String? = null): T {
+        val text = io { execute(access, path, body, device) }
         return try {
             json.decodeFromString<T>(text)
         } catch (e: SerializationException) {
@@ -180,9 +181,10 @@ class Api(val server: HttpUrl, private val client: OkHttpClient = defaultClient(
         }
     }
 
-    private fun execute(access: String?, path: String, body: RequestBody?): String {
+    private fun execute(access: String?, path: String, body: RequestBody?, device: String?): String {
         val request = Request.Builder().url(resolve(path)).apply {
             if (access != null) header("X-Einkauf-Zugang", access)
+            if (device != null) header("X-Einkauf-Geraet", device)
             if (body != null) post(body)
         }.build()
         return client.newCall(request).execute().use { response ->

@@ -15,6 +15,11 @@ if (!is_array($operations) || count($operations) > MAX_OPERATIONS) {
     respond(['error' => 'Ungültige Daten'], 400);
 }
 
+$device = getRequestDevice();
+if ($device !== null) {
+    rememberPushDevice($device, (int)$currentUser['id']);
+}
+
 $results = [];
 foreach ($operations as $operation) {
     $results[] = ['op_id' => is_array($operation) ? ($operation['op_id'] ?? null) : null]
@@ -22,6 +27,7 @@ foreach ($operations as $operation) {
 }
 if ($operations !== [] && random_int(1, 100) === 1) {
     forgetOldOperations();
+    forgetOldPushDevices();
 }
 
 $snapshot = getSnapshot();

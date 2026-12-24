@@ -16,6 +16,7 @@ import it.nissel.einkauf.data.ShoppingStore
 import it.nissel.einkauf.sync.Api
 import it.nissel.einkauf.sync.SyncEngine
 import it.nissel.einkauf.sync.SyncWorker
+import it.nissel.einkauf.sync.startPush
 import it.nissel.einkauf.update.UpdateWorker
 import it.nissel.einkauf.update.Updater
 import it.nissel.einkauf.widget.keepWidgetsCurrent
@@ -26,7 +27,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-class EinkaufApp : Application() {
+open class EinkaufApp : Application() {
     /** Für Arbeiten, die einen Wechsel des Bildschirms überdauern sollen, z. B. Änderungen speichern. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -40,6 +41,7 @@ class EinkaufApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        startPush(this)
         val lifecycle = ProcessLifecycleOwner.get().lifecycle
         lifecycle.coroutineScope.launch(Dispatchers.Default) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {

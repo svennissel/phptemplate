@@ -8,6 +8,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -39,6 +40,15 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork("sync", ExistingWorkPolicy.REPLACE, request)
+        }
+
+        /** Nach einer Push-Nachricht: sofort. Eigener Name, damit wartende eigene Änderungen ihren Auftrag behalten. */
+        fun enqueueNow(context: Context) {
+            val request = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setConstraints(online)
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork("push", ExistingWorkPolicy.REPLACE, request)
         }
 
         /** Alle 15 Minuten, häufiger erlaubt Android es nicht. Nur aktiv, solange es ein Widget gibt. */

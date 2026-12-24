@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.util.Properties
 
 plugins {
@@ -21,6 +22,9 @@ val signing = properties(
     File(System.getenv("EINKAUF_SIGNATUR") ?: "${System.getProperty("user.home")}/.config/einkauf/signatur.properties"),
 )
 
+// Aus der Firebase-Konsole. Ohne die Datei läuft die App ohne Push.
+val firebase = File(System.getenv("EINKAUF_FIREBASE") ?: "${System.getProperty("user.home")}/.config/einkauf/google-services.json")
+
 android {
     namespace = "it.nissel.einkauf"
     compileSdk { version = release(37) }
@@ -32,6 +36,7 @@ android {
         versionCode = version.getProperty("code").toInt()
         versionName = version.getProperty("name")
         serverUrl(server)
+        firebase("it.nissel.einkauf")
     }
 
     signingConfigs {
@@ -49,6 +54,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             serverUrl(debugServer)
+            firebase("it.nissel.einkauf.debug")
         }
         release {
             isMinifyEnabled = true
@@ -94,6 +100,20 @@ fun com.android.build.api.dsl.VariantDimension.serverUrl(url: String) {
     manifestPlaceholders["serverScheme"] = uri.scheme
 }
 
+/** Zugang der App zu Firebase für diesen Paketnamen, leer, wenn er dort nicht angelegt ist. */
+fun com.android.build.api.dsl.VariantDimension.firebase(packageName: String) {
+    val config = if (firebase.exists()) JsonSlurper().parseText(firebase.readText()) as Map<*, *> else emptyMap<Any, Any>()
+    fun Any?.at(key: String): Any? = (this as? Map<*, *>)?.get(key)
+    val client = (config["client"] as? List<*>).orEmpty().firstOrNull {
+        it.at("client_info").at("android_client_info").at("package_name") == packageName
+    }
+    val project = config["project_info"].takeIf { client != null }
+    buildConfigField("String", "FIREBASE_PROJECT", "\"${project.at("project_id") ?: ""}\"")
+    buildConfigField("String", "FIREBASE_SENDER", "\"${project.at("project_number") ?: ""}\"")
+    buildConfigField("String", "FIREBASE_APP", "\"${client.at("client_info").at("mobilesdk_app_id") ?: ""}\"")
+    buildConfigField("String", "FIREBASE_KEY", "\"${(client.at("api_key") as? List<*>)?.firstOrNull().at("current_key") ?: ""}\"")
+}
+
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 dependencies {
@@ -111,6 +131,7 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
+    implementation(libs.firebase.messaging)
     implementation(libs.okhttp)
     implementation(libs.serialization.json)
     implementation(libs.coil.compose)

@@ -19,9 +19,11 @@ Für die Web-App sind Docker und `mkcert` nötig (für Tests genügt Docker), f�
 | `./dev icons` | Font-Awesome-Teilmenge neu erzeugen |
 | `./dev deploy` | Web-App veröffentlichen |
 | `./dev android-test` | Android-App prüfen (Tests, Lint, Vertrag mit dem Server) |
+| `./dev android-start` | Emulator starten, App bauen, installieren und öffnen |
 | `./dev android-key` | Signaturschlüssel einmalig anlegen |
 | `./dev android-build` | Signierte App bauen, mit `--install` auf ein Handy am USB-Kabel spielen |
 | `./dev android-release` | Neue Fassung der App veröffentlichen |
+| `./dev push-key` | Dienstkonto für Push hinterlegen, lokal oder mit `--server` auf dem Server |
 | `./dev android-profile` | Startprofil neu aufzeichnen, nach größeren Änderungen an der Oberfläche; nur mit Emulator |
 
 ## Lokale Entwicklung
@@ -92,6 +94,22 @@ ausprobieren: `./dev android-build --install`. Danach `android/version.propertie
 3. In der App unter Profil einmal **Jetzt installieren** wählen, sobald es ein Update gibt, und die Erlaubnis erteilen. Danach
    aktualisiert sich die App selbst: Sie lädt über WLAN und installiert, wenn sie nicht benutzt wird.
 
+### Push einrichten
+
+Ohne diese Schritte läuft alles, nur aktualisiert sich das Widget bei geschlossener App höchstens alle 15 Minuten. Kosten entstehen nicht.
+
+1. In der [Firebase-Konsole](https://console.firebase.google.com/) ein Projekt anlegen, Google Analytics dabei abwählen.
+2. Im Projekt zwei Android-Apps hinzufügen: `it.nissel.einkauf` und `it.nissel.einkauf.debug`. Die weiteren Schritte des Assistenten
+   (Plug-in, SDK) überspringen.
+3. Unter „Projekteinstellungen → Allgemein“ `google-services.json` laden und als `~/.config/einkauf/google-services.json` ablegen. Sie
+   muss beide Apps enthalten, also erst nach Schritt 2 laden.
+4. Unter „Projekteinstellungen → Dienstkonten“ einen neuen privaten Schlüssel erzeugen. **Diese Datei ist geheim.**
+5. Lokal ausprobieren: `./dev push-key <datei>`, dann `./dev android-start`. Ändert man im Browser etwas, folgt das Widget nach Sekunden.
+6. Auf dem Server, nach `./dev deploy`: `./dev push-key <datei> --server`. Danach die geladene Schlüsseldatei löschen.
+7. Eine neue Fassung der App veröffentlichen. Erst sie kennt das Firebase-Projekt.
+
+Kommt nichts an, steht der Grund im PHP-Protokoll (lokal `./dev logs web`), Zeilen mit `Push:`.
+
 ### Rückfragen von Google Play Protect
 
 Play Protect kennt eine selbst verteilte App nicht. Bei der Installation und bei jeder neuen Fassung kann ein Dialog „App-Scan empfohlen“
@@ -100,6 +118,11 @@ die Server-Adresse, aber keine Zugänge oder Einkaufslisten. Nach **Nicht instal
 allein, der Knopf im Profil funktioniert weiter. Play Protect nicht abschalten, es schützt auch vor anderen Apps.
 
 ### Entwickeln mit Emulator oder Handy am USB-Kabel
+
+`./dev android-start` startet Server und Emulator, baut die Debug-App und öffnet sie, beim ersten Mal angemeldet als „Test User“. Nach
+Änderungen am Code erneut aufrufen. Ein Gerät legt man einmalig in Android Studio unter „Device Manager“ an.
+
+Für ein Handy am USB-Kabel von Hand:
 
 `./dev start`, dann `adb reverse tcp:8473 tcp:8473`. Die Debug-Fassung spricht mit `https://localhost:8473` und erreicht so den lokalen
 Server. In Android Studio den Ordner `android/` öffnen. Anmelden: Login-Link aus `./dev start` in der App einfügen.

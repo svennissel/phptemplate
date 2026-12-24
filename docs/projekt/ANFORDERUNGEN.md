@@ -95,6 +95,7 @@ Es gibt eine Web-App und eine Android-App auf denselben Daten. Ohne Zusatz gilt 
 | FA-1004 | Die Darstellung folgt dem hellen oder dunklen Modus des Geräts. | Hand |
 | FA-1005 | Der gesamte Einkaufzettel ist ohne Netz lesbar und änderbar, auch nach einem Neustart. Nur Profil und Benutzerverwaltung brauchen Netz. | Test |
 | FA-1006 | Änderungen anderer erscheinen bei geöffneter App nach wenigen Sekunden. | Test |
+| FA-1007 | Ändert jemand etwas, holt die App anderer den neuen Stand auch geschlossen und aktualisiert das Widget. Es erscheint keine Benachrichtigung. Im Ruhezustand kann Android das bis zur nächsten Nutzung verzögern. | Test |
 | FA-1101 | Die App findet neue Fassungen auf dem eigenen Server, prüft und installiert sie nach einmaliger Erlaubnis selbst. | Test |
 | FA-1102 | Das Web-Profil bietet die App zum Laden an und meldet sie mit einem Antippen an. | Test |
 

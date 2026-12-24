@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS meta_info (
     value VARCHAR(255) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT INTO meta_info (`key`, value) VALUES ('schema_version', '5')
+INSERT INTO meta_info (`key`, value) VALUES ('schema_version', '6')
     ON DUPLICATE KEY UPDATE value = VALUES(value);
 
 CREATE TABLE IF NOT EXISTS users (
@@ -58,4 +58,18 @@ CREATE TABLE IF NOT EXISTS applied_operations (
     applied_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_applied_operations_item (item_uuid),
     INDEX idx_applied_operations_applied_at (applied_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS push_devices (
+    id          VARCHAR(64)  CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    user_id     INT          NOT NULL,
+    seen_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_push_devices_user
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS push_token (
+    id          TINYINT      NOT NULL PRIMARY KEY,
+    token       TEXT         NOT NULL,
+    expires_at  DATETIME     NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -83,6 +83,21 @@
                 android:resource="@xml/list_widget" />
         </receiver>
 
+        <!-- Push: angemeldet wird erst, wenn eine Person angemeldet ist (sync/Push.kt) -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+        <meta-data
+            android:name="firebase_messaging_installation_id_enabled"
+            android:value="true" />
+        <service
+            android:name=".sync.PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".update.InstallReceiver"
             android:exported="false" />
