@@ -1,22 +1,14 @@
 #!/usr/bin/env bash
+# Kurz: Font-Awesome-Teilmenge neu erzeugen
+#
+# Aufruf: ./dev icons
+# Neue Symbole vorher in UNICODES (unten) und in public/css/fontawesome.css eintragen.
+source "$(dirname "${BASH_SOURCE[0]}")/lib/gemeinsam.sh"
+hilfe_bei_bedarf "$0" "$@"
+braucht curl docker
 
-set -euo pipefail
-
-PROJECT_ROOT="$(cd "$(dirname "$0")" && pwd)"
-CSS_DIR="$PROJECT_ROOT/public/css"
+CSS_DIR="public/css"
 WEBFONTS_DIR="$CSS_DIR/webfonts"
-
-if ! command -v curl >/dev/null 2>&1; then
-  echo "Fehler: curl ist nicht installiert."
-  exit 1
-fi
-
-if ! command -v pyftsubset >/dev/null 2>&1; then
-  echo "Fehler: pyftsubset ist nicht installiert."
-  echo "Bitte installiere fonttools (z. B. pip install fonttools brotli)."
-  exit 1
-fi
-
 mkdir -p "$WEBFONTS_DIR"
 
 TIMESTAMP=$(date +"%Y%m%d%H%M")
@@ -37,6 +29,12 @@ curl -fsSL "$BASE_URL/webfonts/fa-regular-400.woff2" -o "$TMP_DIR/fa-regular-400
 
 # Statische Codepoints passend zu public/css/fontawesome.css
 UNICODES="U+f007,U+f0c0,U+f015,U+f0c5,U+f00c,U+002b,U+f068,U+f2ea,U+f291,U+f2ed,U+f021"
+
+# pyftsubset läuft im Container, damit lokal kein Python-Paket nötig ist.
+pyftsubset() {
+  docker run --rm --user "$HOST_UID:$HOST_GID" -e HOME=/tmp -v "$TMP_DIR:$TMP_DIR" -v "$WURZEL:/repo" -w /repo python:3-slim \
+    sh -c 'pip install --quiet --disable-pip-version-check --target /tmp/pakete fonttools brotli && PYTHONPATH=/tmp/pakete python -m fontTools.subset "$@"' -- "$@"
+}
 
 echo "Erzeuge minimierte WOFF2-Dateien ..."
 SOLID_FILENAME="fa-solid-900-${TIMESTAMP}.woff2"

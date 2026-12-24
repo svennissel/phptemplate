@@ -1,40 +1,37 @@
-# configuration
-config.php
+# Lokale Konfiguration und Zugangsdaten
+/public/config.php
+/.deploy.conf
+/.lokal/
+/.env
 
-#release
-teamcontrol_*.zip
-
-# Composer
-/vendor/
+# Erzeugte Dateien
+/build/
 /public/vendor/
-composer.phar
-composer.lock
-
-# PHPUnit
+/public/uploads/
+/public/app/
+/node_modules/
+/test-results/
+/playwright-report/
 .phpunit.result.cache
+/.phpunit.cache/
 
-# Node.js
-node_modules/
+# Lokale Hilfsdateien
+/sync.sh
+/public/info.php
+/public/test.html
 
-# Playwright
-test-results/
-playwright-report/
-
-# IDE
+# IDE und Betriebssystem
 .idea/
 qodana.yaml
-
-# User uploads
-public/uploads/
-
-# OS
 .DS_Store
 Thumbs.db
 
-#test copde
-info.php
-sync.sh
-/public/test.html
-
-# Test DB override
-.tc_database
+# Android
+/android/.gradle/
+/android/.kotlin/
+/android/build/
+/android/*/build/
+/android/local.properties
+*.jks
+*.keystore
+signatur.properties

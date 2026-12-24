@@ -1,0 +1,24 @@
+parameters:
+    level: 6
+    paths:
+        - public
+        - tests
+        - scripts/lib
+    excludePaths:
+        - public/vendor
+        - public/uploads (?)
+        - public/config.php (?)
+        # läuft nur im Testcontainer gegen die Bibliothek dort
+        - tests/hilfsmittel/abdeckung_bericht.php
+    bootstrapFiles:
+        - public/config-template.php
+    dynamicConstantNames:
+        - TWIG_CACHE_DIR
+    ignoreErrors:
+        # Seiten arbeiten bewusst mit den Globals $pdo und $twig (siehe docs/projekt/ARCHITEKTUR.md)
+        -
+            identifier: missingType.iterableValue
+            path: public/*
+        -
+            message: '#^Variable \$twig might not be defined\.$#'
+            path: public/*

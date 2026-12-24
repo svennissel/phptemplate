@@ -1,13 +1,12 @@
 {
   "name": "einkauf-tests",
   "version": "1.0.0",
-  "description": "Playwright tests for Einkauf",
+  "description": "Browser-Tests für Einkauf (Aufruf über ./dev test e2e)",
   "devDependencies": {
-    "@playwright/test": "^1.40.0",
+    "@playwright/test": "1.65.1",
     "@types/node": "^25.1.0",
-    "jsqr": "^1.4.0"
+    "monocart-coverage-reports": "^3.3.2",
+    "typescript": "^5.9.0"
   },
-  "scripts": {
-    "test": "npx playwright test"
-  }
+  "private": true
 }

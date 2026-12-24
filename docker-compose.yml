@@ -1,0 +1,78 @@
+# Entwicklungs- und Testumgebung. Bedienung ausschließlich über ./dev (siehe docs/projekt/BETRIEB.md).
+name: einkauf
+
+x-web: &web
+  build: ./docker
+  image: einkauf-web
+  # Läuft unter der Benutzer-ID des Entwicklers, damit erzeugte Dateien ihm gehören
+  user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+
+x-db-check: &db-check
+  test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+  interval: 1s
+  timeout: 5s
+  retries: 60
+
+services:
+  # --- Entwicklung ---
+  db:
+    image: mariadb:11.8
+    environment:
+      MARIADB_DATABASE: einkauf
+      MARIADB_USER: einkauf
+      MARIADB_PASSWORD: einkauf
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - db-daten:/var/lib/mysql
+    healthcheck: *db-check
+
+  web:
+    <<: *web
+    ports:
+      - "127.0.0.1:${EINKAUF_PORT:-8473}:443"
+    volumes:
+      - ./public:/srv/app/public
+      - ./.lokal/tls:/srv/tls:ro # angelegt von ./dev start
+    depends_on:
+      db: { condition: service_healthy }
+
+  # --- Tests: eigene Datenbank im Arbeitsspeicher, eigene Kopie des Codes ---
+  test-db:
+    profiles: [test]
+    image: mariadb:11.8
+    environment:
+      MARIADB_ROOT_PASSWORD: test
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck: *db-check
+
+  test-web:
+    <<: *web
+    profiles: [test]
+    volumes:
+      - .:/repo:ro
+      - ./build:/build
+      - ./docker/test.ini:/usr/local/etc/php/conf.d/zz-einkauf.ini:ro
+    networks:
+      default:
+        aliases: [einkauf.test, installer.test]
+    depends_on:
+      test-db: { condition: service_healthy }
+
+  playwright:
+    profiles: [test]
+    # Version muss zu @playwright/test in package.json passen
+    image: mcr.microsoft.com/playwright:v1.65.1-noble
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      HOME: /tmp
+      CI: "${CI:-}"
+    working_dir: /repo
+    volumes:
+      - .:/repo
+    ipc: host
+    init: true
+    command: ["sleep", "infinity"]
+
+volumes:
+  db-daten:

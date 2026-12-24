@@ -1,16 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Aufruf nur über ./dev test php; die Abdeckung misst tests/hilfsmittel/abdeckung_prepend.php -->
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/10.0/phpunit.xsd"
-         bootstrap="public/vendor/autoload.php"
-         colors="true">
+         xsi:noNamespaceSchemaLocation="public/vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         cacheDirectory="/tmp/phpunit"
+         stderr="true"
+         colors="true"
+         failOnWarning="true"
+         failOnNotice="true"
+         failOnDeprecation="true"
+         displayDetailsOnTestsThatTriggerDeprecations="true"
+         displayDetailsOnTestsThatTriggerNotices="true"
+         displayDetailsOnTestsThatTriggerWarnings="true">
     <testsuites>
-        <testsuite name="Project Test Suite">
-            <directory>tests</directory>
-        </testsuite>
+        <testsuite name="unit"><directory>tests/unit</directory></testsuite>
+        <testsuite name="integration"><directory>tests/integration</directory></testsuite>
     </testsuites>
     <source>
-        <include>
-            <directory suffix=".php">public/includes</directory>
-        </include>
+        <include><directory suffix=".php">public</directory></include>
+        <exclude><directory>public/vendor</directory></exclude>
     </source>
 </phpunit>

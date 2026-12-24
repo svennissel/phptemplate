@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Zentraler Einstieg für Entwicklung, Tests und Veröffentlichung.
+# Jeder Befehl ist ein eigenständiges Skript in scripts/. Neue Datei dort = neuer Befehl.
+set -euo pipefail
+
+WURZEL="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BEFEHL="${1:-hilfe}"
+
+hilfe() {
+    echo "Aufruf: ./dev <befehl> [optionen]"
+    echo
+    local skript
+    for skript in "$WURZEL"/scripts/*.sh; do
+        printf '  %-16s %s\n' "$(basename "$skript" .sh)" "$(sed -n 's/^# Kurz: //p' "$skript" | head -1)"
+    done
+    echo
+    echo "Optionen eines Befehls: ./dev <befehl> --help"
+}
+
+case "$BEFEHL" in
+    hilfe|help|-h|--help) hilfe; exit 0 ;;
+esac
+
+SKRIPT="$WURZEL/scripts/$BEFEHL.sh"
+if [[ ! "$BEFEHL" =~ ^[a-z][a-z-]*$ || ! -f "$SKRIPT" ]]; then
+    echo "Unbekannter Befehl: $BEFEHL" >&2
+    echo >&2
+    hilfe >&2
+    exit 2
+fi
+shift
+exec bash "$SKRIPT" "$@"
