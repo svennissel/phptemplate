@@ -3,6 +3,10 @@
 {% block title %}Benutzer{% endblock %}
 {% block pageTitle %}Benutzer{% endblock %}
 
+{% block head %}
+    <script src="{{ asset('js/benutzer.js') }}" defer></script>
+{% endblock %}
+
 {% block content %}
     {% if error %}
         <p class="error">{{ error }}</p>

@@ -3,7 +3,7 @@
  * Startseite: Einkaufzettel.
  *
  * - Zeigt einen Einkaufzettel mit Suchfeld zum Hinzufügen von Einträgen.
- * - Klick auf einen Eintrag löscht ihn (mit 5-Sekunden-Undo, clientseitig).
+ * - Klick auf den Papierkorb löscht einen Eintrag (3 Sekunden lang rückgängig zu machen, js/start.js).
  * - Mehrere Einkaufzettel werden in der Bottom-Nav angezeigt.
  * - Über das "+" in der Kopfzeile können neue Einkaufzettel erstellt werden.
  */
@@ -18,8 +18,6 @@ require_once __DIR__ . '/includes/shopping.php';
 
 $currentUser = requireLogin();
 
-global $pdo;
-
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -27,39 +25,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'create_list') {
         $name = trim($_POST['name'] ?? '');
-        if ($name !== '') {
-            $stmt = $pdo->prepare('INSERT INTO shopping_lists (name) VALUES (?)');
-            $stmt->execute([$name]);
-            $newId = (int)$pdo->lastInsertId();
+        $newId = createShoppingList($name);
+        if ($newId !== null) {
             header('Location: start.php?id=' . $newId);
             exit;
         }
-        $error = 'Name darf nicht leer sein.';
+        $error = $name === '' ? 'Name darf nicht leer sein.' : 'Name ist zu lang.';
     } elseif ($action === 'add_item') {
         $listId = (int)($_POST['list_id'] ?? 0);
-        $name   = trim($_POST['name'] ?? '');
-        if ($listId > 0 && $name !== '' && getShoppingList($listId) !== null) {
-            addShoppingListItem($listId, $name, (int)$currentUser['id']);
-        }
-        header('Location: start.php?id=' . $listId);
+        $item   = addShoppingListItem($listId, $_POST['name'] ?? '', (int)$currentUser['id']);
+        // Steht der Artikel schon auf der Liste, wird er dort nur hervorgehoben.
+        $hint   = $item !== null && !$item['created'] ? '&vorhanden=' . $item['id'] : '';
+        header('Location: start.php?id=' . $listId . $hint);
         exit;
     } elseif ($action === 'delete_item') {
         $itemId = (int)($_POST['item_id'] ?? 0);
         $listId = (int)($_POST['list_id'] ?? 0);
-        if ($itemId > 0) {
-            $stmt = $pdo->prepare('DELETE FROM shopping_list_items WHERE id = ?');
-            $stmt->execute([$itemId]);
-        }
+        deleteShoppingListItem($itemId);
         header('Location: start.php?id=' . $listId);
         exit;
     } elseif ($action === 'update_item_amount') {
         $itemId = (int)($_POST['item_id'] ?? 0);
         $listId = (int)($_POST['list_id'] ?? 0);
         $delta  = (int)($_POST['delta'] ?? 0);
-        if ($itemId > 0 && $delta !== 0) {
-            $stmt = $pdo->prepare('UPDATE shopping_list_items SET amount = GREATEST(1, amount + ?) WHERE id = ?');
-            $stmt->execute([$delta, $itemId]);
-        }
+        changeShoppingListItemAmount($itemId, $delta);
         header('Location: start.php?id=' . $listId);
         exit;
     }
@@ -88,5 +77,6 @@ echo $twig->render('start.html.twig', [
     'currentList'    => $currentList,
     'items'          => $items,
     'listUsers'      => $listUsers,
+    'highlightId'    => (int)($_GET['vorhanden'] ?? 0),
     'error'          => $error,
 ]);

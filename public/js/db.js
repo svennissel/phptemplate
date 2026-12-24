@@ -5,7 +5,7 @@
 
 const DB_NAME = 'einkauf_db';
 const DB_VERSION = 1;
-const STORE_ITEMS = 'items';
+const STORE_ITEMS = 'items'; // ungenutzt, bleibt wegen bestehender Datenbanken
 const STORE_SYNC = 'sync_queue';
 
 let db;
@@ -40,53 +40,55 @@ async function initDB() {
 }
 
 /**
- * Speichert ein Item lokal.
+ * Zufällige ID. crypto.randomUUID() gibt es nur unter HTTPS, daher der Ersatz für die lokale Entwicklung.
  */
-async function saveItemLocally(item) {
-    if (!db) await initDB();
+function createUuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+
+/** Macht eine Anfrage an die IndexedDB als Promise verfügbar. */
+function dbRequest(request) {
     return new Promise((resolve, reject) => {
-        const transaction = db.transaction([STORE_ITEMS], 'readwrite');
-        const store = transaction.objectStore(STORE_ITEMS);
-        const request = store.put(item);
-        request.onsuccess = () => resolve();
+        request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
     });
 }
 
-/**
- * Löscht ein Item lokal.
- */
-async function deleteItemLocally(id) {
+async function syncStore(mode) {
     if (!db) await initDB();
-    return new Promise((resolve, reject) => {
-        const transaction = db.transaction([STORE_ITEMS], 'readwrite');
-        const store = transaction.objectStore(STORE_ITEMS);
-        const request = store.delete(id);
-        request.onsuccess = () => resolve();
-        request.onerror = () => reject(request.error);
-    });
+    return db.transaction([STORE_SYNC], mode).objectStore(STORE_SYNC);
 }
 
 /**
- * Fügt eine Änderung zur Sync-Queue hinzu.
+ * Fügt eine Änderung zur Sync-Queue hinzu. Die op_id sorgt dafür, dass der Server sie nur einmal anwendet.
+ *
+ * @param {number} delay Millisekunden, die die Änderung noch zurückgenommen werden kann
+ * @returns {Promise<number>} ID in der Queue, für removeFromSyncQueue()
  */
-async function addToSyncQueue(action, data) {
-    if (!db) await initDB();
-    return new Promise((resolve, reject) => {
-        const transaction = db.transaction([STORE_SYNC], 'readwrite');
-        const store = transaction.objectStore(STORE_SYNC);
-        const request = store.add({
-            action,
-            data,
-            timestamp: Date.now()
-        });
-        request.onsuccess = () => {
-        updateSyncIcon(true);
-            resolve();
-            triggerSync();
-        };
-        request.onerror = () => reject(request.error);
-    });
+async function addToSyncQueue(action, data, delay = 0) {
+    const store = await syncStore('readwrite');
+    const id = await dbRequest(store.add({
+        op_id: createUuid(),
+        action,
+        data,
+        timestamp: Date.now(),
+        not_before: Date.now() + delay
+    }));
+    updateSyncIcon(true);
+    triggerSync();
+    return id;
+}
+
+/** Nimmt eine noch nicht gesendete Änderung zurück. */
+async function removeFromSyncQueue(id) {
+    const store = await syncStore('readwrite');
+    await dbRequest(store.delete(id));
+    triggerSync();
 }
 
 /**
@@ -99,76 +101,54 @@ function updateSyncIcon(show) {
     }
 }
 
-/**
- * Startet den Synchronisationsprozess mit dem Server.
- */
 let isSyncing = false;
+let syncTimer = null;
+
+/**
+ * Sendet alle fälligen Änderungen. Läuft nie doppelt; was währenddessen dazukommt, folgt im nächsten Durchgang.
+ */
 async function triggerSync() {
     if (isSyncing) return;
-    if (!db) await initDB();
-
-    const transaction = db.transaction([STORE_SYNC], 'readonly');
-    const store = transaction.objectStore(STORE_SYNC);
-    const request = store.getAll();
-
-    request.onsuccess = async () => {
-        const queue = request.result;
-        if (queue.length === 0) {
-            updateSyncIcon(false);
-            return;
-        }
-
-        isSyncing = true;
-        try {
-            const response = await fetch('api/sync.php', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(queue)
-            });
-
-            if (response.ok) {
-                const resultData = await response.json();
-                // Erfolgreich gesynct, Queue leeren
-                const clearTransaction = db.transaction([STORE_SYNC], 'readwrite');
-                const clearStore = clearTransaction.objectStore(STORE_SYNC);
-                
-                // Wir löschen nur die Items, die wir erfolgreich gesendet haben
-                // (wichtig, falls in der Zwischenzeit neue hinzugekommen sind)
-                queue.forEach(item => clearStore.delete(item.id));
-                
-                clearTransaction.oncomplete = async () => {
-                    isSyncing = false;
-                    // Event auslösen, dass Sync abgeschlossen wurde (für UI Updates)
-                    window.dispatchEvent(new CustomEvent('sync-completed', { detail: { queue, results: resultData.results || [] } }));
-                    // Prüfen ob neue Items dazu kamen
-                    const checkTransaction = db.transaction([STORE_SYNC], 'readonly');
-                    const checkStore = checkTransaction.objectStore(STORE_SYNC);
-                    const checkRequest = checkStore.count();
-                    checkRequest.onsuccess = () => {
-                        if (checkRequest.result > 0) {
-                            triggerSync();
-                        } else {
-                            updateSyncIcon(false);
-                        }
-                    };
-                };
-            } else {
-                isSyncing = false;
-            }
-        } catch (error) {
-            console.error('Sync fehlgeschlagen:', error);
-            isSyncing = false;
-        }
-    };
+    isSyncing = true;
+    try {
+        while (await sendDueChanges()) { /* weiter, bis nichts Fälliges mehr da ist */ }
+    } catch (error) {
+        console.error('Sync fehlgeschlagen:', error);
+    } finally {
+        isSyncing = false;
+    }
 }
 
-// Beim Start initialisieren
-initDB().then(() => {
-    triggerSync();
-});
+/** @returns {Promise<boolean>} true, wenn etwas gesendet wurde */
+async function sendDueChanges() {
+    const queue = await dbRequest((await syncStore('readonly')).getAll());
+    updateSyncIcon(queue.length > 0);
 
-// Periodisch syncen falls online
+    const now = Date.now();
+    const due = queue.filter(change => (change.not_before || 0) <= now);
+    clearTimeout(syncTimer);
+    if (queue.length > due.length) {
+        const next = Math.min(...queue.filter(change => !due.includes(change)).map(change => change.not_before));
+        syncTimer = setTimeout(triggerSync, Math.max(50, next - now));
+    }
+    if (due.length === 0) return false;
+
+    const response = await fetch('api/sync.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(due)
+    });
+    if (!response.ok) return false;
+    const { results = [] } = await response.json();
+
+    // Nur Gesendetes entfernen, inzwischen kann Neues dazugekommen sein.
+    const store = await syncStore('readwrite');
+    await Promise.all(due.map(change => dbRequest(store.delete(change.id))));
+    window.dispatchEvent(new CustomEvent('sync-completed', { detail: { queue: due, results } }));
+    return true;
+}
+
+// Beim Start, regelmäßig und sobald das Netz zurück ist
+triggerSync();
 setInterval(triggerSync, 30000);
-
-// Wenn wieder online, sofort syncen
 window.addEventListener('online', triggerSync);

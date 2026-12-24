@@ -3,96 +3,66 @@
  * Hilfsfunktionen für die Bildverarbeitung.
  */
 
+const PROFILE_IMAGE_SIZE = 200;
+const PROFILE_THUMBNAIL_SIZE = 30;
+const MAX_IMAGE_PIXELS = 50_000_000;
+
 /**
- * Verarbeitet ein hochgeladenes Profilbild.
- * Erstellt eine WebP-Version in 30x30.
+ * Verarbeitet ein hochgeladenes Profilbild: quadratisch zuschneiden, als WebP in zwei Größen speichern.
  *
- * @param array $file Das Element aus $_FILES
- * @param array|null $crop Die Crop-Parameter [x1, y1, x2, y2]
- * @param string $targetDir Zielverzeichnis für die Bilder
- * @return string|null Der Basis-Dateiname (ohne Endung) bei Erfolg, sonst null.
+ * @param array<string, mixed> $file Das Element aus $_FILES
+ * @param list<string>|null $crop Ausschnitt [x1, y1, x2, y2], sonst die quadratische Mitte
+ * @param string $targetDir Zielverzeichnis relativ zu public/
+ * @return string|null Dateiname, oder null, wenn die Datei kein lesbares Bild ist
  */
 function processProfileImage(array $file, ?array $crop = null, string $targetDir = 'uploads/logos/'): ?string {
-    if (!isset($file['tmp_name']) || $file['tmp_name'] === '') {
+    $path = $file['tmp_name'] ?? '';
+    if (!is_string($path) || $path === '' || !is_uploaded_file($path)) {
+        return null;
+    }
+    $info = @getimagesize($path);
+    if (!$info || $info[0] * $info[1] > MAX_IMAGE_PIXELS) {
+        return null;
+    }
+    [$width, $height] = $info;
+    $source = match ($info['mime']) {
+        'image/jpeg' => @imagecreatefromjpeg($path),
+        'image/png'  => @imagecreatefrompng($path),
+        'image/gif'  => @imagecreatefromgif($path),
+        'image/webp' => @imagecreatefromwebp($path),
+        'image/avif' => function_exists('imagecreatefromavif') ? @imagecreatefromavif($path) : false,
+        default      => false,
+    };
+    if (!$source) {
         return null;
     }
 
-    $logo = uniqid() . '.webp';
-    $fullTargetDir = __DIR__ . '/../' . $targetDir;
-    $logoPath = $fullTargetDir . $logo;
+    $size = min($width, $height);
+    [$x, $y] = [intdiv($width - $size, 2), intdiv($height - $size, 2)];
+    if ($crop !== null) {
+        [$x1, $y1, $x2, $y2] = array_map(intval(...), $crop);
+        $x1 = max(0, min($width - 1, $x1));
+        $y1 = max(0, min($height - 1, $y1));
+        $cropSize = min($x2 - $x1, $y2 - $y1, $width - $x1, $height - $y1);
+        if ($cropSize > 0) {
+            [$x, $y, $size] = [$x1, $y1, $cropSize];
+        }
+    }
 
-    if (!is_dir($fullTargetDir)) {
-        if (!mkdir($fullTargetDir, 0775, true)) {
+    $directory = __DIR__ . '/../' . $targetDir;
+    if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
+        return null;
+    }
+    $name = bin2hex(random_bytes(12));
+    $targets = [$name . '.webp' => [PROFILE_IMAGE_SIZE, 80], $name . '_30.webp' => [PROFILE_THUMBNAIL_SIZE, 50]];
+    foreach ($targets as $filename => [$targetSize, $quality]) {
+        $target = imagecreatetruecolor($targetSize, $targetSize);
+        imagealphablending($target, false);
+        imagesavealpha($target, true);
+        imagecopyresampled($target, $source, 0, 0, $x, $y, $targetSize, $targetSize, $size, $size);
+        if (!imagewebp($target, $directory . $filename, $quality)) {
             return null;
         }
     }
-
-    if (!move_uploaded_file($file['tmp_name'], $logoPath)) {
-        return null;
-    }
-
-    // Bild verarbeiten
-    $imageInfo = getimagesize($logoPath);
-    if ($imageInfo) {
-        $srcWidth = $imageInfo[0];
-        $srcHeight = $imageInfo[1];
-        $mime = $imageInfo['mime'];
-
-        $srcImage = false;
-        switch ($mime) {
-            case 'image/jpeg': $srcImage = imagecreatefromjpeg($logoPath); break;
-            case 'image/png':  $srcImage = imagecreatefrompng($logoPath); break;
-            case 'image/gif':  $srcImage = imagecreatefromgif($logoPath); break;
-            case 'image/webp': $srcImage = imagecreatefromwebp($logoPath); break;
-            case 'image/avif': 
-                if (function_exists('imagecreatefromavif')) {
-                    $srcImage = imagecreatefromavif($logoPath); 
-                }
-                break;
-        }
-
-        if ($srcImage) {
-            // Cropping anwenden falls vorhanden
-            $cropX = 0;
-            $cropY = 0;
-            $cropWidth = $srcWidth;
-            $cropHeight = $srcHeight;
-
-            if ($crop && count($crop) === 4) {
-                $cropX = (int)$crop[0];
-                $cropY = (int)$crop[1];
-                $cropWidth = (int)($crop[2] - $crop[0]);
-                $cropHeight = (int)($crop[3] - $crop[1]);
-            } else {
-                // Quadratisch zuschneiden (Mitte), falls kein Crop angegeben
-                $size = min($srcWidth, $srcHeight);
-                $cropX = (int)(($srcWidth - $size) / 2);
-                $cropY = (int)(($srcHeight - $size) / 2);
-                $cropWidth = $size;
-                $cropHeight = $size;
-            }
-
-            // Hauptbild (z.B. 200x200)
-            $mainSize = 200;
-            $mainThumb = imagecreatetruecolor($mainSize, $mainSize);
-            imagealphablending($mainThumb, false);
-            imagesavealpha($mainThumb, true);
-            imagecopyresampled($mainThumb, $srcImage, 0, 0, $cropX, $cropY, $mainSize, $mainSize, $cropWidth, $cropHeight);
-            imagewebp($mainThumb, $logoPath, 80); // Das Original mit dem 200x200 Bild überschreiben
-            imagedestroy($mainThumb);
-
-            // Thumbnail (30x30)
-            $thumbSize = 30;
-            $thumb = imagecreatetruecolor($thumbSize, $thumbSize);
-            imagealphablending($thumb, false);
-            imagesavealpha($thumb, true);
-            imagecopyresampled($thumb, $srcImage, 0, 0, $cropX, $cropY, $thumbSize, $thumbSize, $cropWidth, $cropHeight);
-            imagewebp($thumb, $fullTargetDir . str_replace('.webp', '', $logo) . '_30.webp', 50);
-            imagedestroy($thumb);
-
-            imagedestroy($srcImage);
-        }
-    }
-
-    return $logo;
+    return $name . '.webp';
 }

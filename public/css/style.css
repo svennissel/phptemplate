@@ -142,6 +142,12 @@ body {
     color: var(--text-muted);
 }
 
+/* Artikel steht schon auf der Liste */
+.shopping-item.highlight { animation: highlight 1.5s ease-out; }
+@keyframes highlight {
+    0%, 60% { background: var(--primary-color); box-shadow: 0 0 0 3px var(--primary-active); }
+}
+
 .shopping-item.to-delete .amount-btn {
     background: var(--text-muted);
     pointer-events: none;
@@ -319,10 +325,12 @@ body {
     border-top: 1px solid var(--border-color); /* Trennlinie zum Inhalt */
     display: flex; /* Flexbox für gleichmäßige Verteilung der Nav-Items */
     z-index: 10; /* Über dem Seiteninhalt schwebend */
-    /*padding-bottom: env(safe-area-inset-bottom); !* Berücksichtigung von Safe-Areas (z.B. iPhone Notch/Home-Indikator) *!*/
+    overflow-x: auto; /* Viele Listen lassen sich seitlich scrollen */
+    scrollbar-width: none;
 }
 .nav-item {
-    flex: 1;
+    flex: 1 0 4.5rem;
+    min-width: 0;
     text-align: center;
     padding: 0.6rem 0;
     text-decoration: none;
@@ -333,12 +341,13 @@ body {
     align-items: center;
     gap: 0.15rem;
 }
+.nav-label { max-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-item.active { color: var(--primary-color); }
 .nav-icon { font-size: 1.3rem; }
 
 .sync-indicator {
     position: fixed;
-    bottom: 55px;
+    bottom: 62px;
     left: 50%;
     transform: translateX(-50%);
     background: var(--bg-color);

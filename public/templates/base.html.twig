@@ -11,15 +11,11 @@
     <link rel="stylesheet" href="{{ asset('css/fontawesome.css') }}">
     <link rel="stylesheet" href="{{ asset('css/style.css') }}">
     {% block head %}{% endblock %}
+    <script src="{{ asset('js/app.js') }}" defer></script>
     <script src="{{ asset('js/form.js') }}" defer></script>
     <script src="{{ asset('js/db.js') }}" defer></script>
-    {% if currentUser is defined and currentUser and currentUser.hash %}
-    <script>
-        localStorage.setItem('einkauf_hash', '{{ currentUser.hash }}');
-    </script>
-    {% endif %}
 </head>
-<body>
+<body{% if currentUser is defined and currentUser %} data-login-hash="{{ currentUser.hash }}"{% endif %}>
 <div class="app">
     {% block header %}
         <header class="topbar">
@@ -78,31 +74,5 @@
         <img class="modal-content-image" id="fullImage" src="" alt="Vollbild">
     </div>
 
-    <script>
-        function openImageModal(src, alt) {
-            const modal = document.getElementById('imageModal');
-            const modalImg = document.getElementById('fullImage');
-            modal.style.display = 'flex';
-            modalImg.src = src;
-            modalImg.alt = alt || '';
-            history.pushState({imageModalOpen: true}, '');
-        }
-
-        function closeImageModal(fromHistory = false) {
-            const modal = document.getElementById('imageModal');
-            if (modal) {
-                modal.style.display = 'none';
-                if (!fromHistory && history.state && history.state.imageModalOpen) {
-                    history.back();
-                }
-            }
-        }
-
-        window.addEventListener('popstate', function (event) {
-            if (document.getElementById('imageModal') && document.getElementById('imageModal').style.display === 'flex') {
-                closeImageModal(true);
-            }
-        });
-    </script>
 </body>
 </html>

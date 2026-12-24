@@ -40,28 +40,136 @@ function getShoppingListItems(int $listId): array {
     return $stmt->fetchAll();
 }
 
+/** Höchste Menge und Namenslängen passend zum Datenbankschema. */
+const MAX_AMOUNT = 9999;
+const MAX_ITEM_NAME = 255;
+const MAX_LIST_NAME = 120;
+
+/** Erzeugt eine zufällige UUID (Version 4). */
+function createUuid(): string {
+    $bytes = random_bytes(16);
+    $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+    $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+}
+
+/** Entfernt Leerzeichen am Rand und fasst mehrfache zusammen. */
+function normalizeItemName(string $name): string {
+    return trim((string)preg_replace('/\s+/u', ' ', $name));
+}
+
 /**
- * Fügt einen Eintrag zu einem Einkaufzettel hinzu und aktualisiert die Statistik.
+ * Vergleichsschlüssel: Groß-/Kleinschreibung egal, Umlaute verschieden. Bewusst nicht in SQL, weil die
+ * Datenbank-Sortierung „Öl“ und „Ol“ gleichsetzt. Muss zu itemKey() in js/start.js und in der Android-App passen.
  */
-function addShoppingListItem(int $listId, string $name, ?int $userId = null): int {
+function itemKey(string $name): string {
+    return mb_strtolower(normalizeItemName($name), 'UTF-8');
+}
+
+/**
+ * Führt eine Funktion in einer Transaktion aus, oder in der bereits laufenden.
+ *
+ * @template T
+ * @param callable(): T $callback
+ * @return T
+ */
+function inTransaction(callable $callback): mixed {
     global $pdo;
-    
-    // Item hinzufügen
-    $stmt = $pdo->prepare('INSERT INTO shopping_list_items (list_id, name, user_id) VALUES (?, ?, ?)');
-    $stmt->execute([$listId, $name, $userId]);
-    $itemId = (int)$pdo->lastInsertId();
-    
-    // Statistik aktualisieren
-    $stmt = $pdo->prepare('
-        INSERT INTO shopping_item_usage (list_id, name, usage_count, last_added_at)
-        VALUES (?, ?, 1, CURRENT_TIMESTAMP)
-        ON DUPLICATE KEY UPDATE 
-            usage_count = usage_count + 1,
-            last_added_at = CURRENT_TIMESTAMP
-    ');
-    $stmt->execute([$listId, $name]);
-    
-    return $itemId;
+    if ($pdo->inTransaction()) {
+        return $callback();
+    }
+    // Jede Abfrage sieht den neuesten Stand, auch nachdem sie auf eine Sperre gewartet hat.
+    $pdo->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+    $pdo->beginTransaction();
+    try {
+        $result = $callback();
+        $pdo->commit();
+        return $result;
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+}
+
+/**
+ * Legt einen Einkaufzettel an. Existiert die UUID schon, wird nichts verändert.
+ *
+ * @return int|null ID oder null bei ungültigem Namen
+ */
+function createShoppingList(string $name, ?string $uuid = null): ?int {
+    global $pdo;
+    $name = trim($name);
+    if ($name === '' || mb_strlen($name) > MAX_LIST_NAME) {
+        return null;
+    }
+    $uuid ??= createUuid();
+    $stmt = $pdo->prepare('INSERT INTO shopping_lists (name, uuid) VALUES (?, ?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)');
+    $stmt->execute([$name, $uuid]);
+    return (int)$pdo->lastInsertId();
+}
+
+/**
+ * Fügt einen Eintrag hinzu und zählt ihn für die Vorschläge. Steht der Artikel schon auf der Liste, bleibt es bei
+ * einem Eintrag mit der größeren der beiden Mengen.
+ *
+ * @return array{id:int, uuid:string, created:bool}|null null, wenn Name oder Liste ungültig sind
+ */
+function addShoppingListItem(int $listId, string $name, ?int $userId = null, ?string $uuid = null, int $amount = 1): ?array {
+    $name = normalizeItemName($name);
+    $amount = max(1, min(MAX_AMOUNT, $amount));
+    if ($name === '' || mb_strlen($name) > MAX_ITEM_NAME) {
+        return null;
+    }
+    return inTransaction(function () use ($listId, $name, $userId, $uuid, $amount): ?array {
+        global $pdo;
+        // Sperrt die Liste, damit gleichzeitige Anfragen denselben Artikel nicht doppelt anlegen.
+        $stmt = $pdo->prepare('SELECT id FROM shopping_lists WHERE id = ? FOR UPDATE');
+        $stmt->execute([$listId]);
+        if ($stmt->fetchColumn() === false) {
+            return null;
+        }
+
+        $stmt = $pdo->prepare('SELECT id, uuid, name FROM shopping_list_items WHERE list_id = ? ORDER BY id');
+        $stmt->execute([$listId]);
+        foreach ($stmt->fetchAll() as $item) {
+            if (itemKey($item['name']) === itemKey($name)) {
+                $itemUuid = $item['uuid'] ?? createUuid();
+                $stmt = $pdo->prepare('UPDATE shopping_list_items SET amount = GREATEST(amount, ?), uuid = ? WHERE id = ?');
+                $stmt->execute([$amount, $itemUuid, $item['id']]);
+                return ['id' => (int)$item['id'], 'uuid' => $itemUuid, 'created' => false];
+            }
+        }
+
+        $uuid ??= createUuid();
+        $stmt = $pdo->prepare('INSERT INTO shopping_list_items (list_id, name, user_id, uuid, amount) VALUES (?, ?, ?, ?, ?)');
+        $stmt->execute([$listId, $name, $userId, $uuid, $amount]);
+        $itemId = (int)$pdo->lastInsertId();
+
+        $stmt = $pdo->prepare('
+            INSERT INTO shopping_item_usage (list_id, name, usage_count, last_added_at)
+            VALUES (?, ?, 1, CURRENT_TIMESTAMP)
+            ON DUPLICATE KEY UPDATE
+                usage_count = usage_count + 1,
+                last_added_at = CURRENT_TIMESTAMP
+        ');
+        $stmt->execute([$listId, $name]);
+
+        return ['id' => $itemId, 'uuid' => $uuid, 'created' => true];
+    });
+}
+
+/** Ändert die Menge eines Eintrags, nie unter 1. */
+function changeShoppingListItemAmount(int $itemId, int $delta): void {
+    global $pdo;
+    $delta = max(-MAX_AMOUNT, min(MAX_AMOUNT, $delta));
+    $stmt = $pdo->prepare('UPDATE shopping_list_items SET amount = LEAST(?, GREATEST(1, amount + ?)) WHERE id = ?');
+    $stmt->execute([MAX_AMOUNT, $delta, $itemId]);
+}
+
+function deleteShoppingListItem(int $itemId): void {
+    global $pdo;
+    $stmt = $pdo->prepare('DELETE FROM shopping_list_items WHERE id = ?');
+    $stmt->execute([$itemId]);
 }
 
 /**

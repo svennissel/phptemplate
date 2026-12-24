@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS meta_info (
     value VARCHAR(255) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT INTO meta_info (`key`, value) VALUES ('schema_version', '4')
+INSERT INTO meta_info (`key`, value) VALUES ('schema_version', '5')
     ON DUPLICATE KEY UPDATE value = VALUES(value);
 
 CREATE TABLE IF NOT EXISTS users (
@@ -18,7 +18,9 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS shopping_lists (
     id          INT AUTO_INCREMENT PRIMARY KEY,
     name        VARCHAR(120) NOT NULL,
-    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    uuid        CHAR(36)     DEFAULT NULL,
+    UNIQUE KEY uq_shopping_lists_uuid (uuid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS shopping_list_items (
@@ -28,6 +30,8 @@ CREATE TABLE IF NOT EXISTS shopping_list_items (
     name        VARCHAR(255) NOT NULL,
     amount      INT          NOT NULL DEFAULT 1,
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    uuid        CHAR(36)     DEFAULT NULL,
+    UNIQUE KEY uq_shopping_list_items_uuid (uuid),
     CONSTRAINT fk_shopping_list_items_list
         FOREIGN KEY (list_id) REFERENCES shopping_lists(id) ON DELETE CASCADE,
     CONSTRAINT fk_shopping_list_items_user
@@ -43,4 +47,15 @@ CREATE TABLE IF NOT EXISTS shopping_item_usage (
     PRIMARY KEY (list_id, name),
     CONSTRAINT fk_shopping_item_usage_list
         FOREIGN KEY (list_id) REFERENCES shopping_lists(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS applied_operations (
+    op_id       CHAR(36)     NOT NULL PRIMARY KEY,
+    user_id     INT          DEFAULT NULL,
+    status      VARCHAR(16)  NOT NULL,
+    item_uuid   CHAR(36)     DEFAULT NULL,
+    target_uuid CHAR(36)     DEFAULT NULL,
+    applied_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_applied_operations_item (item_uuid),
+    INDEX idx_applied_operations_applied_at (applied_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

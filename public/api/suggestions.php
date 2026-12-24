@@ -5,10 +5,14 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/db.php';
 
-// Authentifizierung prüfen
-$currentUser = requireLogin(); // Da es ein API call ist, evtl. besser getCurrentUser + 401, aber requireLogin leitet um.
-// Da die App Single Page orientiert ist, sollte requireLogin hier funktionieren oder wir nutzen getCurrentUser.
-// In sync.php wird getCurrentUser genutzt.
+header('Content-Type: application/json; charset=utf-8');
+
+$currentUser = getCurrentUser();
+if (!$currentUser && !loginByHash($_COOKIE[LOGIN_COOKIE_NAME] ?? '')) {
+    http_response_code(401);
+    echo json_encode(['error' => 'Nicht eingeloggt']);
+    exit;
+}
 
 $listId = (int)($_GET['list_id'] ?? 0);
 $query  = trim($_GET['q'] ?? '');
@@ -38,5 +42,4 @@ $stmt = $pdo->prepare('
 $stmt->execute([$listId, '%' . $query . '%', $listId]);
 $suggestions = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
-header('Content-Type: application/json');
 echo json_encode($suggestions);

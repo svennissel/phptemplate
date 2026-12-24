@@ -1,17 +1,8 @@
 <?php
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/db.php';
-
-/**
- * Erkennt, ob die Anfrage über HTTPS ausgeliefert wird.
- */
-function isSecureServer(): bool {
-    if ((isset($_SERVER['HTTPS']) && ($_SERVER['HTTPS'] === 'on' || $_SERVER['HTTPS'] == 1)) ||
-        (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')) {
-        return true;
-    }
-    return false;
-}
+require_once __DIR__ . '/users.php';
+require_once __DIR__ . '/url.php';
 
 /**
  * Ermittelt die Hauptdomain aus dem Servernamen.
@@ -25,10 +16,6 @@ function getMainDomain(): string {
     $parts = explode('.', $host);
     $numParts = count($parts);
     if ($numParts <= 2) {
-        return $host;
-    }
-    // Spezialfall für localhost oder ähnliches
-    if ($numParts === 1) {
         return $host;
     }
     // Letzte zwei Teile nehmen (z.B. nissel.it)
@@ -57,25 +44,15 @@ function getLoginHash(): ?string {
  * Lädt den aktuell eingeloggten Benutzer aus der Datenbank.
  */
 function getCurrentUser(): ?array {
-    global $pdo;
-    if (!isLoggedIn()) return null;
-    $stmt = $pdo->prepare('SELECT id, name, hash, is_admin, profile_image, created_at FROM users WHERE hash = ?');
-    $stmt->execute([getLoginHash()]);
-    $user = $stmt->fetch();
-    return $user ?: null;
+    return findUserByHash(getLoginHash() ?? '');
 }
 
 /**
  * Login per Hash. Setzt Session und einen Cookie für 1 Jahr.
  */
 function loginByHash(string $hash): bool {
-    global $pdo;
-    if ($hash === '') return false;
-
-    $stmt = $pdo->prepare('SELECT id, name, hash, is_admin, created_at FROM users WHERE hash = ?');
-    $stmt->execute([$hash]);
-    $user = $stmt->fetch();
-    if (!$user) return false;
+    $user = findUserByHash($hash);
+    if ($user === null) return false;
 
     $_SESSION[SESSION_HASH_KEY] = $user['hash'];
     setcookie(LOGIN_COOKIE_NAME, $user['hash'], [
