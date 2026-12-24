@@ -1,0 +1,179 @@
+package it.nissel.einkauf
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import it.nissel.einkauf.data.Item
+import it.nissel.einkauf.data.ShoppingList
+import it.nissel.einkauf.data.ShoppingStore
+import it.nissel.einkauf.sync.ManagedUser
+import it.nissel.einkauf.sync.Me
+import it.nissel.einkauf.ui.EinkaufTheme
+import it.nissel.einkauf.ui.ShareScreen
+import it.nissel.einkauf.ui.ShoppingActions
+import it.nissel.einkauf.ui.ShoppingScreen
+import it.nissel.einkauf.ui.ShoppingState
+import it.nissel.einkauf.ui.UserActions
+import it.nissel.einkauf.ui.UserAdministration
+import java.io.IOException
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Bedienung der Bildschirme mit echter lokaler Datenbank, ohne Server */
+@RunWith(AndroidJUnit4::class)
+class ScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val db = testDatabase()
+    private val store = ShoppingStore(db)
+
+    private fun showList(online: Boolean = true) {
+        runBlocking { store.signIn("zugang-anna", response(snapshot(milk()))) }
+        val actions = object : ShoppingActions {
+            override suspend fun addItem(listUuid: String, name: String) = store.addItem(listUuid, name)
+            override suspend fun createList(name: String) = store.createList(name)
+            override fun changeAmount(item: Item, delta: Int) = runBlocking { store.changeAmount(item.uuid, delta) }
+            override fun delete(item: Item) = runBlocking { store.delete(item.uuid) }
+            override fun undoDelete(item: Item) = runBlocking { store.undoDelete(item.uuid) }
+            override fun suggestions(listUuid: String) = store.suggestions(listUuid)
+        }
+        val states = combine(store.lists, store.items, store.users, store.pendingCount, flowOf(online), ::ShoppingState)
+        compose.setContent {
+            val state by states.collectAsState(null)
+            EinkaufTheme { state?.let { ShoppingScreen(it, Me(1, "Anna", false), actions) } }
+        }
+        waitFor("Milch")
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun waitFor(text: String) = compose.waitUntilAtLeastOneExists(hasText(text), 5000)
+
+    private val input get() = compose.onNode(hasSetTextAction())
+
+    @Test
+    fun `FA-301, FA-302 Artikel hinzufügen und Menge ändern`() {
+        showList()
+        input.performTextInput("Brot")
+        input.performImeAction()
+        waitFor("Brot")
+        input.assertTextContains("")
+        compose.onNodeWithContentDescription("Brot: Menge verringern").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Brot: Menge erhöhen").performClick()
+        waitFor("2")
+    }
+
+    @Test
+    fun `FA-303 Löschen und rückgängig machen`() {
+        showList()
+        compose.onNodeWithContentDescription("Milch: Löschen").performClick()
+        waitFor("Rückgängig")
+        compose.onNodeWithText("Rückgängig").performClick()
+        compose.waitUntil(5000) { compose.onAllNodes(hasContentDescription("Milch: Löschen")).fetchSemanticsNodes().size == 1 }
+        assertEquals(listOf("1 Milch"), runBlocking { store.shown() })
+    }
+
+    @Test
+    fun `FA-402, FA-403 Vorschlag antippen fügt sofort hinzu, Tippen allein nicht`() {
+        showList()
+        input.performTextInput("Müsli")
+        compose.waitForIdle()
+        assertEquals(1, runBlocking { store.itemsNow().size })
+        // Der Vorschlag, nicht das Eingabefeld mit demselben Text
+        compose.onNode(hasText("Müsli") and !hasSetTextAction()).performClick()
+        compose.waitUntil(5000) { runBlocking { store.itemsNow().size } == 2 }
+    }
+
+    @Test
+    fun `FA-201, FA-202 Neue Liste wird angelegt und angezeigt`() {
+        showList()
+        compose.onNodeWithContentDescription("Neuer Einkaufzettel").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Name")).performTextInput("Baumarkt")
+        compose.onNodeWithText("Erstellen").performClick()
+        waitFor("Nichts einzukaufen.\nFüge unten den ersten Artikel hinzu.")
+    }
+
+    @Test
+    fun `FA-502 Fehlendes Netz und offene Änderungen sind sichtbar`() {
+        showList(online = false)
+        compose.onNodeWithText("Offline").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Milch: Menge erhöhen").performClick()
+        waitFor("Offline · 1 Änderung ausstehend")
+    }
+
+    @Test
+    fun `FA-1002 Geteilter Text lässt sich vor dem Hinzufügen ändern`() {
+        var result: Pair<String, List<String>>? = null
+        val lists = listOf(ShoppingList(LIST, "Supermarkt", 0), ShoppingList("b", "Baumarkt", 1))
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { ShareScreen(listOf("Milch", "Brot", "Salz"), lists, LIST) { list, names -> result = list to names } }
+        compose.onNodeWithContentDescription("Brot").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Salz")).performTextReplacement("Pfeffer")
+        compose.onNodeWithText("Baumarkt").performClick()
+        // Drehen des Handys
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("2 hinzufügen zu „Baumarkt“").performClick()
+        assertEquals("b" to listOf("Milch", "Pfeffer"), result)
+    }
+
+    @Test
+    fun `FA-702, FA-703, FA-704 Benutzer verwalten`() {
+        val users = mutableListOf(ManagedUser(1, "Anna", true, null, "https://x/1"), ManagedUser(2, "Ben", false, null, "https://x/2"))
+        var offline = true
+        val actions = object : UserActions {
+            override suspend fun load() = if (offline) throw IOException() else users.toList()
+            override suspend fun save(id: Int?, name: String, isAdmin: Boolean): List<ManagedUser> {
+                users.removeAll { it.id == id }
+                users += ManagedUser(id ?: 3, name, isAdmin, null, "https://x/3")
+                return users.toList()
+            }
+            override suspend fun delete(id: Int): List<ManagedUser> {
+                users.removeAll { it.id == id }
+                return users.toList()
+            }
+            override fun share(user: ManagedUser) = Unit
+        }
+        compose.setContent { UserAdministration(ownId = 1, actions) {} }
+        waitFor("Erneut versuchen")
+        offline = false
+        compose.onNodeWithText("Erneut versuchen").performClick()
+        waitFor("Ben")
+
+        compose.onNodeWithContentDescription("Benutzer anlegen").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("Clara")
+        compose.onNodeWithText("Darf Benutzer verwalten").performClick()
+        compose.onNodeWithText("Speichern").performClick()
+        waitFor("Clara")
+        assertEquals(true, users.last().isAdmin)
+
+        compose.onNodeWithText("Anna").performClick()
+        compose.onNodeWithText("Löschen").assertDoesNotExist()
+        compose.onNodeWithText("Abbrechen").performClick()
+
+        compose.onNodeWithText("Ben").performClick()
+        compose.onNodeWithText("Löschen").performClick()
+        compose.onNodeWithText("Ben löschen?").assertIsDisplayed()
+        compose.onNodeWithText("Benutzer löschen").performClick()
+        compose.waitUntil(5000) { users.none { it.name == "Ben" } }
+    }
+}

@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Einkauf</string>
+    <string name="widget_description">Zeigt einen Einkaufzettel</string>
+    <string name="share_label">Auf den Einkaufzettel</string>
+    <string name="update_channel">Updates</string>
+    <color name="brand">#B197FC</color>
+    <color name="window_background">#FBF9FF</color>
+    <style name="Theme.Einkauf" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+    <style name="Theme.Einkauf.Start" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/window_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.Einkauf</item>
+    </style>
+</resources>

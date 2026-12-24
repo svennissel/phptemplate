@@ -1,0 +1,488 @@
+package it.nissel.einkauf.ui
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.core.content.edit
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.nissel.einkauf.ListRequest
+import it.nissel.einkauf.R
+import it.nissel.einkauf.app
+import it.nissel.einkauf.data.AddedItem
+import it.nissel.einkauf.data.Item
+import it.nissel.einkauf.data.MAX_ITEM_NAME
+import it.nissel.einkauf.data.MAX_LIST_NAME
+import it.nissel.einkauf.data.ShoppingList
+import it.nissel.einkauf.data.Suggestion
+import it.nissel.einkauf.data.User
+import it.nissel.einkauf.data.matchingSuggestions
+import it.nissel.einkauf.sync.Me
+import it.nissel.einkauf.update.UpdateState
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+data class ShoppingState(
+    val lists: List<ShoppingList>,
+    val items: Map<String, List<Item>>,
+    val users: Map<Int, User>,
+    val pending: Int,
+    val online: Boolean,
+)
+
+/** Alles, was der Einkaufzettel auslösen kann. Getrennt von der Anzeige, damit sie sich ohne Server testen lässt. */
+interface ShoppingActions {
+    suspend fun addItem(listUuid: String, name: String): AddedItem?
+    suspend fun createList(name: String): String?
+    fun changeAmount(item: Item, delta: Int)
+    fun delete(item: Item)
+    fun undoDelete(item: Item)
+    fun suggestions(listUuid: String): Flow<List<Suggestion>>
+}
+
+@Composable
+fun ShoppingRoute(me: Me, request: ListRequest?, requestDone: () -> Unit, openProfile: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.app
+    val state by remember {
+        combine(app.store.lists, app.store.items, app.store.users, app.store.pendingCount, app.sync.online, ::ShoppingState)
+    }.collectAsStateWithLifecycle(null)
+    val actions = remember {
+        object : ShoppingActions {
+            override suspend fun addItem(listUuid: String, name: String) = save { app.store.addItem(listUuid, name) }
+            override suspend fun createList(name: String) = save { app.store.createList(name) }
+            override fun changeAmount(item: Item, delta: Int) = change { app.store.changeAmount(item.uuid, delta) }
+            override fun delete(item: Item) = change { app.store.delete(item.uuid) }
+            override fun undoDelete(item: Item) = change { app.store.undoDelete(item.uuid) }
+            override fun suggestions(listUuid: String) = app.store.suggestions(listUuid)
+
+            private fun change(block: suspend () -> Unit) {
+                app.scope.launch { save(block) }
+            }
+
+            // Läuft im scope der App: Auch wenn der Bildschirm wechselt, wird die Änderung gespeichert.
+            private suspend fun <T> save(block: suspend () -> T): T =
+                app.scope.async { block().also { app.sync.request() } }.await()
+        }
+    }
+    val preferences = remember { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        app.sync.rejected.collect { count ->
+            snackbar.showSnackbar(if (count == 1) "Eine Änderung konnte nicht übernommen werden." else "$count Änderungen konnten nicht übernommen werden.")
+        }
+    }
+    val update by app.updater.state.collectAsStateWithLifecycle()
+    state?.let {
+        ShoppingScreen(
+            state = it,
+            me = me,
+            actions = actions,
+            startList = remember { preferences.getString("list", null) },
+            onListShown = { uuid -> preferences.edit { putString("list", uuid) } },
+            request = request,
+            requestDone = requestDone,
+            openProfile = openProfile,
+            updateReady = update is UpdateState.Ready,
+            snackbar = snackbar,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ShoppingScreen(
+    state: ShoppingState,
+    me: Me,
+    actions: ShoppingActions,
+    startList: String? = null,
+    onListShown: (String) -> Unit = {},
+    request: ListRequest? = null,
+    requestDone: () -> Unit = {},
+    openProfile: () -> Unit = {},
+    updateReady: Boolean = false,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
+) {
+    val lists by rememberUpdatedState(state.lists)
+    val scope = rememberCoroutineScope()
+    val pager = rememberPagerState(lists.indexOfFirst { it.uuid == startList }.coerceAtLeast(0)) { lists.size }
+    val focus = remember { FocusRequester() }
+    var createList by rememberSaveable { mutableStateOf(false) }
+    var showUser by remember { mutableStateOf<User?>(null) }
+    // Welche Liste gezeigt werden soll, sobald sie in der Datenbank steht.
+    var target by rememberSaveable { mutableStateOf<String?>(null) }
+    var highlight by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(request) {
+        if (request == null) return@LaunchedEffect
+        target = request.listUuid
+        if (request.addItem && lists.isNotEmpty()) {
+            delay(100)
+            focus.requestFocus()
+        }
+        requestDone()
+    }
+    LaunchedEffect(target, state.lists) {
+        val index = state.lists.indexOfFirst { it.uuid == target }
+        if (index >= 0) {
+            pager.scrollToPage(index)
+            target = null
+        }
+    }
+    LaunchedEffect(pager) {
+        snapshotFlow { lists.getOrNull(pager.settledPage)?.uuid }.collect { if (it != null) onListShown(it) }
+    }
+    LaunchedEffect(highlight) {
+        if (highlight != null) {
+            delay(1500)
+            highlight = null
+        }
+    }
+
+    val current = state.lists.getOrNull(pager.currentPage)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(current?.name ?: "Einkauf", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                actions = {
+                    // Wer sonst noch etwas eingetragen hat. Das eigene Bild steht rechts am Profil.
+                    val participants = state.items[current?.uuid].orEmpty().mapNotNull { it.userId }.distinct()
+                        .filter { it != me.id }.mapNotNull(state.users::get)
+                    participants.take(3).forEach { user ->
+                        Box(Modifier.clickable(onClickLabel = "Groß anzeigen") { showUser = user }.padding(4.dp).semantics { contentDescription = user.name }) {
+                            Avatar(user.name, user.image, 32.dp)
+                        }
+                    }
+                    IconButton({ createList = true }) { Icon(painterResource(R.drawable.ic_new_list), "Neuer Einkaufzettel") }
+                    IconButton(openProfile) {
+                        Box {
+                            Avatar(me.name, me.image, 32.dp, Modifier.semantics { contentDescription = "Profil" })
+                            if (updateReady) UpdateDot(Modifier.align(Alignment.TopEnd))
+                        }
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            if (current != null) {
+                AddItemBar(current.uuid, state.items[current.uuid].orEmpty(), actions, focus, onAdded = { highlight = if (it.created) null else it.uuid })
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            if (state.lists.size > 1) {
+                PrimaryScrollableTabRow(pager.currentPage.coerceAtMost(state.lists.lastIndex), edgePadding = 8.dp) {
+                    state.lists.forEachIndexed { index, list ->
+                        Tab(
+                            selected = index == pager.currentPage,
+                            onClick = { scope.launch { pager.animateScrollToPage(index) } },
+                            text = { Text(list.name, Modifier.widthIn(max = 160.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
+            }
+            SyncHint(state.online, state.pending)
+            if (current == null) {
+                EmptyHint("Noch kein Einkaufzettel vorhanden.\nLege oben den ersten an.")
+            } else {
+                HorizontalPager(pager, Modifier.weight(1f), key = { lists.getOrNull(it)?.uuid ?: it }) { page ->
+                    val list = state.lists.getOrNull(page) ?: return@HorizontalPager
+                    ItemList(state.items[list.uuid].orEmpty(), highlight, actions)
+                }
+            }
+        }
+    }
+
+    if (createList) {
+        CreateListDialog(close = { createList = false }) { name ->
+            createList = false
+            scope.launch { target = actions.createList(name) }
+        }
+    }
+    showUser?.let { user ->
+        Dialog({ showUser = null }) {
+            Column(Modifier.clickable { showUser = null }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Avatar(user.name, user.image, 240.dp)
+                Text(user.name, Modifier.padding(12.dp), MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.titleLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateDot(modifier: Modifier) {
+    Surface(modifier.semantics { contentDescription = "Update bereit" }, MaterialTheme.shapes.extraLarge, MaterialTheme.colorScheme.error) {
+        Box(Modifier.padding(5.dp))
+    }
+}
+
+/** Ruhiger Hinweis auf fehlendes Netz und Änderungen, die noch nicht beim Server sind. */
+@Composable
+private fun SyncHint(online: Boolean, pending: Int) {
+    val changes = if (pending == 1) "1 Änderung ausstehend" else "$pending Änderungen ausstehend"
+    // Online sind Änderungen meist in Sekundenbruchteilen übertragen, dann soll nichts aufblitzen.
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(online, pending > 0) {
+        slow = false
+        if (online && pending > 0) {
+            delay(5000)
+            slow = true
+        }
+    }
+    AnimatedVisibility(!online || slow) {
+        Text(
+            if (online) changes else if (pending > 0) "Offline · $changes" else "Offline",
+            Modifier.fillMaxWidth().padding(16.dp, 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun EmptyHint(text: String) {
+    Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun ItemList(items: List<Item>, highlight: String?, actions: ShoppingActions) {
+    if (items.isEmpty()) return EmptyHint("Nichts einzukaufen.\nFüge unten den ersten Artikel hinzu.")
+    val listState = rememberLazyListState()
+    var known by remember { mutableStateOf(items.map { it.uuid }.toSet()) }
+    LaunchedEffect(items) {
+        // Neu am Ende: hinscrollen, damit sichtbar ist, dass es geklappt hat.
+        val last = items.last().uuid
+        if (last !in known) listState.animateScrollToItem(items.lastIndex)
+        known = items.map { it.uuid }.toSet()
+    }
+    LaunchedEffect(highlight) {
+        val index = items.indexOfFirst { it.uuid == highlight }
+        if (index >= 0) listState.animateScrollToItem(index)
+    }
+    LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(12.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(items, key = { it.uuid }) { item ->
+            ItemRow(item, item.uuid == highlight, actions, Modifier.animateItem())
+        }
+    }
+}
+
+@Composable
+private fun ItemRow(item: Item, highlighted: Boolean, actions: ShoppingActions, modifier: Modifier) {
+    val deleting = item.deleteAt != null
+    val color by animateColorAsState(
+        if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        tween(if (highlighted) 100 else 600),
+        label = "Hervorhebung",
+    )
+    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = color)) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                item.name,
+                Modifier.weight(1f).padding(vertical = 14.dp),
+                if (deleting) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyLarge,
+                textDecoration = if (deleting) TextDecoration.LineThrough else null,
+            )
+            if (deleting) {
+                TextButton({ actions.undoDelete(item) }) {
+                    Icon(painterResource(R.drawable.ic_undo), null, Modifier.padding(end = 8.dp))
+                    Text("Rückgängig")
+                }
+            } else {
+                IconButton({ actions.changeAmount(item, -1) }, enabled = item.amount > 1) {
+                    Icon(painterResource(R.drawable.ic_remove), "${item.name}: Menge verringern")
+                }
+                Text(
+                    item.amount.toString(),
+                    Modifier.widthIn(min = 24.dp).semantics { contentDescription = "Menge ${item.amount}" },
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                )
+                IconButton({ actions.changeAmount(item, 1) }) {
+                    Icon(painterResource(R.drawable.ic_add), "${item.name}: Menge erhöhen")
+                }
+                IconButton({ actions.delete(item) }) {
+                    Icon(painterResource(R.drawable.ic_delete), "${item.name}: Löschen")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddItemBar(listUuid: String, items: List<Item>, actions: ShoppingActions, focus: FocusRequester, onAdded: (AddedItem) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val suggestions by remember(listUuid) { actions.suggestions(listUuid) }.collectAsStateWithLifecycle(emptyList())
+    val currentItems by rememberUpdatedState(items)
+    val matches by remember { derivedStateOf { matchingSuggestions(text, suggestions, currentItems) } }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    fun add(name: String) {
+        if (name.isBlank()) return
+        // Feld sofort leeren, damit der nächste Artikel getippt werden kann.
+        text = ""
+        scope.launch { actions.addItem(listUuid, name)?.let(onAdded) }
+    }
+
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
+        Column(Modifier.navigationBarsPadding().imePadding().padding(vertical = 8.dp)) {
+            if (matches.isNotEmpty()) {
+                LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(matches, key = { it }) { name ->
+                        SuggestionChip({ add(name) }, { Text(name, Modifier.widthIn(max = 240.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                    }
+                }
+            }
+            Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                OutlinedTextField(
+                    text,
+                    { text = it.take(MAX_ITEM_NAME) },
+                    Modifier.weight(1f).focusRequester(focus),
+                    placeholder = { Text("Artikel hinzufügen") },
+                    trailingIcon = {
+                        SpeechButton { spoken ->
+                            text = spoken.take(MAX_ITEM_NAME)
+                            focus.requestFocus()
+                            keyboard?.show()
+                        }
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { add(text) }),
+                )
+                FilledIconButton({ add(text) }, enabled = text.isNotBlank()) { Icon(painterResource(R.drawable.ic_add), "Hinzufügen") }
+            }
+        }
+    }
+}
+
+/** Spracherkennung des Handys. Der erkannte Text steht vor dem Hinzufügen im Feld. Fehlt sie, fehlt auch das Mikrofon. */
+@Composable
+private fun SpeechButton(onText: (String) -> Unit) {
+    val context = LocalContext.current
+    val intent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Was fehlt?")
+    }
+    val available = remember { intent.resolveActivity(context.packageManager) != null }
+    if (!available) return
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (result.resultCode == Activity.RESULT_OK && !spoken.isNullOrBlank()) onText(spoken)
+    }
+    IconButton({
+        try {
+            launcher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            // Spracherkennung wurde inzwischen entfernt.
+        }
+    }) { Icon(painterResource(R.drawable.ic_mic), "Sprechen") }
+}
+
+@Composable
+private fun CreateListDialog(close: () -> Unit, create: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Neuer Einkaufzettel") },
+        text = {
+            OutlinedTextField(
+                name,
+                { name = it.take(MAX_LIST_NAME) },
+                Modifier.focusRequester(focus),
+                label = { Text("Name") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) create(name) }),
+            )
+        },
+        confirmButton = { TextButton({ create(name) }, enabled = name.isNotBlank()) { Text("Erstellen") } },
+        dismissButton = { TextButton(close) { Text("Abbrechen") } },
+    )
+}
