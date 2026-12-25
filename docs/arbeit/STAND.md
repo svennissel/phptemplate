@@ -12,12 +12,12 @@ Aktualisiert: 25.12.2026
 - Lokale Entwicklung über HTTPS auf Port 8473 mit `mkcert`, auch für die Debug-App
 - Review der gesamten Änderung, Funde behoben
 
-Die Web-App ist seit 25.12.2026 mit Schema 6 auf dem Server. Die App 1.0 läuft auf dem ersten Handy (Fairphone 4, Android 15), per USB
-installiert und noch nicht für die Familie veröffentlicht. Auf GitHub ist noch nichts davon.
+Die Web-App ist seit 25.12.2026 mit Schema 6 auf dem Server. Die Android-App ist seit demselben Tag veröffentlicht, zuerst
+als 1.0.1, und läuft auf dem ersten Handy (Fairphone 4, Android 15). Auf GitHub ist noch nichts davon.
 
 ## In Arbeit
 
-- [Android-App einführen](ANDROID_PLAN.md): Alltagstest, dann für die Familie veröffentlichen
+- [Android-App einführen](ANDROID_PLAN.md): Selbst-Update und Alltagstest auf dem ersten Handy, dann die übrigen Handys
 
 ## Bekannt
 
