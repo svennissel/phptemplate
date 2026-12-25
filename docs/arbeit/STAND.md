@@ -13,11 +13,10 @@ Aktualisiert: 25.12.2026
 - Review der gesamten Änderung, Funde behoben
 
 Die Web-App ist seit 25.12.2026 mit Schema 6 auf dem Server. Die Android-App ist seit demselben Tag veröffentlicht, zuerst
-als 1.0.1, und läuft auf dem ersten Handy (Fairphone 4, Android 15). Auf GitHub ist noch nichts davon.
+als 1.0.1, aktuell als 1.0.3, und läuft auf dem ersten Handy (Fairphone 4, Android 15). Auf GitHub ist noch nichts davon.
 
 ## In Arbeit
 
-- Nach 1.0.2, noch nicht veröffentlicht: Neuer Eintrag bleibt nach dem Hinzufügen im Blick (FA-308)
 - [Android-App einführen](ANDROID_PLAN.md): Selbst-Update und Alltagstest auf dem ersten Handy, dann die übrigen Handys
 
 ## Bekannt
