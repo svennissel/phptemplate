@@ -123,6 +123,9 @@ allein, der Knopf im Profil funktioniert weiter. Play Protect nicht abschalten, 
 `./dev android-start` startet Server und Emulator, baut die Debug-App und öffnet sie, beim ersten Mal angemeldet als „Test User“. Nach
 Änderungen am Code erneut aufrufen. Ein Gerät legt man einmalig in Android Studio unter „Device Manager“ an.
 
+Die veröffentlichte App wird verkleinert, dabei kann etwas wegfallen, das in der Debug-App funktioniert. Verkleinerte App für den lokalen
+Server bauen: `android/gradlew -p android :app:assembleRelease -Peinkauf.server=https://localhost:8473`. Nur im Emulator installieren.
+
 Für ein Handy am USB-Kabel von Hand:
 
 `./dev start`, dann `adb reverse tcp:8473 tcp:8473`. Die Debug-Fassung spricht mit `https://localhost:8473` und erreicht so den lokalen

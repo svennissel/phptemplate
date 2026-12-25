@@ -30,6 +30,8 @@ Was ein Werkzeug prüfen kann, prüft `./dev lint` (PHP-Syntax, PHPStan Stufe 6,
 - Änderungen laufen im `scope` der App, damit sie einen Bildschirmwechsel überstehen.
 - `CancellationException` nie verschlucken. Meldungen für Benutzer kommen aus `userMessage()`.
 - Vergleich von Artikelnamen nur mit `itemKey()`, gleichbedeutend mit PHP und JavaScript.
+- Klassen, die eine Bibliothek über ihren Namen erzeugt (z. B. `ActionCallback` im Widget), brauchen eine Regel in `proguard-rules.pro`.
+  Die Debug-App und die Tests zeigen das nicht: Neues in Widget und Diensten auch in der verkleinerten App ausprobieren, siehe `BETRIEB.md`.
 - Android Lint läuft mit Warnungen als Fehlern.
 
 ## Gestaltung
