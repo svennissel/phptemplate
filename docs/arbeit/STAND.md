@@ -17,6 +17,7 @@ als 1.0.1, und läuft auf dem ersten Handy (Fairphone 4, Android 15). Auf GitHub
 
 ## In Arbeit
 
+- Nach 1.0.2, noch nicht veröffentlicht: Neuer Eintrag bleibt nach dem Hinzufügen im Blick (FA-308)
 - [Android-App einführen](ANDROID_PLAN.md): Selbst-Update und Alltagstest auf dem ersten Handy, dann die übrigen Handys
 
 ## Bekannt

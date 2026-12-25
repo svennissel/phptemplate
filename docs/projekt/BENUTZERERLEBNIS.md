@@ -27,6 +27,8 @@ Die App wird im Laden benutzt: einhändig, in Eile, oft mit schlechtem Netz. Dar
 - Eingabefeld und Vorschläge liegen unten, erreichbar mit dem Daumen. Vorschläge sind so hoch wie das Eingabefeld, damit man sie sicher
   trifft. Zwischen Listen wird gewischt oder getippt.
 - Sprechen fügt sofort hinzu, bei „Milch und Eier“ zwei Artikel. Getipptes wartet dagegen auf Enter oder „+“, weil man es noch ändert.
+- Nach dem Hinzufügen ist der neue Eintrag zu sehen, damit man gleich die Menge ändern kann. Bei mehreren gesprochenen ist es der
+  letzte. Einträge anderer bewegen die Liste nicht, sonst tippt man daneben.
 - Der Kopf ist eine einzige Zeile: Bei mehreren Listen stehen die Tabs anstelle des Titels. Der Platz gehört den Artikeln.
 - Die zuletzt gezeigte Liste erscheint beim nächsten Start sofort, ohne Ladeanzeige.
 - Ohne Netz steht oben ruhig „Offline · 3 Änderungen ausstehend“. Gesperrt ist nur, was wirklich Netz braucht.

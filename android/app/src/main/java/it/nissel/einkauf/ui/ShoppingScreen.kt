@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,6 +96,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class ShoppingState(
@@ -185,6 +187,7 @@ fun ShoppingScreen(
     // Welche Liste gezeigt werden soll, sobald sie in der Datenbank steht.
     var target by rememberSaveable { mutableStateOf<String?>(null) }
     var highlight by remember { mutableStateOf<String?>(null) }
+    var added by remember { mutableStateOf<ScrollTarget?>(null) }
 
     LaunchedEffect(request) {
         if (request == null) return@LaunchedEffect
@@ -203,7 +206,10 @@ fun ShoppingScreen(
         }
     }
     LaunchedEffect(pager) {
-        snapshotFlow { lists.getOrNull(pager.settledPage)?.uuid }.collect { if (it != null) onListShown(it) }
+        snapshotFlow { lists.getOrNull(pager.settledPage)?.uuid }.collect {
+            added = null
+            if (it != null) onListShown(it)
+        }
     }
     LaunchedEffect(highlight) {
         if (highlight != null) {
@@ -238,7 +244,10 @@ fun ShoppingScreen(
         },
         bottomBar = {
             if (current != null) {
-                AddItemBar(current.uuid, state.items[current.uuid].orEmpty(), actions, focus, onAdded = { highlight = if (it.created) null else it.uuid })
+                AddItemBar(current.uuid, state.items[current.uuid].orEmpty(), actions, focus) {
+                    added = ScrollTarget(it.uuid)
+                    highlight = if (it.created) null else it.uuid
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -250,7 +259,7 @@ fun ShoppingScreen(
             } else {
                 HorizontalPager(pager, Modifier.weight(1f), key = { lists.getOrNull(it)?.uuid ?: it }) { page ->
                     val list = state.lists.getOrNull(page) ?: return@HorizontalPager
-                    ItemList(state.items[list.uuid].orEmpty(), highlight, actions)
+                    ItemList(state.items[list.uuid].orEmpty(), highlight, added, actions)
                 }
             }
         }
@@ -316,20 +325,25 @@ private fun EmptyHint(text: String) {
     }
 }
 
+/** Eintrag, der zu sehen sein soll. Bewusst ohne equals: Wer denselben Artikel erneut hinzufügt, scrollt erneut hin. */
+private class ScrollTarget(val uuid: String)
+
 @Composable
-private fun ItemList(items: List<Item>, highlight: String?, actions: ShoppingActions) {
+private fun ItemList(items: List<Item>, highlight: String?, added: ScrollTarget?, actions: ShoppingActions) {
     if (items.isEmpty()) return EmptyHint("Nichts einzukaufen.\nFüge unten den ersten Artikel hinzu.")
     val listState = rememberLazyListState()
-    var known by remember { mutableStateOf(items.map { it.uuid }.toSet()) }
-    LaunchedEffect(items) {
-        // Neu am Ende: hinscrollen, damit sichtbar ist, dass es geklappt hat.
-        val last = items.last().uuid
-        if (last !in known) listState.animateScrollToItem(items.lastIndex)
-        known = items.map { it.uuid }.toSet()
-    }
-    LaunchedEffect(highlight) {
-        val index = items.indexOfFirst { it.uuid == highlight }
-        if (index >= 0) listState.animateScrollToItem(index)
+    val currentItems by rememberUpdatedState(items)
+    LaunchedEffect(added, items.any { it.uuid == added?.uuid }) {
+        fun index() = currentItems.indexOfFirst { it.uuid == added?.uuid }
+        if (index() < 0) return@LaunchedEffect
+        val follow = launch {
+            listState.animateScrollToItem(index())
+            // Tastatur und Vorschläge ändern die Höhe, nach dem Sprechen oft erst jetzt. Der Eintrag bleibt trotzdem im Blick.
+            snapshotFlow { listState.layoutInfo.viewportSize.height }.collect { if (index() >= 0) listState.scrollToItem(index()) }
+        }
+        // Wer selbst scrollt, bestimmt ab da die Stelle.
+        listState.interactionSource.interactions.first { it is DragInteraction.Start }
+        follow.cancel()
     }
     LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(12.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(items, key = { it.uuid }) { item ->

@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -21,6 +23,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
@@ -28,6 +32,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import it.nissel.einkauf.data.Item
 import it.nissel.einkauf.data.ShoppingList
 import it.nissel.einkauf.data.ShoppingStore
+import it.nissel.einkauf.sync.ItemDto
 import it.nissel.einkauf.sync.ManagedUser
 import it.nissel.einkauf.sync.Me
 import it.nissel.einkauf.ui.EinkaufTheme
@@ -56,8 +61,9 @@ class ScreenTest {
     private val db = testDatabase()
     private val store = ShoppingStore(db)
 
-    private fun showList(online: Boolean = true) {
-        runBlocking { store.signIn("zugang-anna", response(snapshot(milk()))) }
+    private fun showList(online: Boolean = true, more: Int = 0) {
+        val others = Array(more) { ItemDto("artikel-$it", LIST, "Artikel $it", 1, 2) }
+        runBlocking { store.signIn("zugang-anna", response(snapshot(milk(), *others))) }
         val actions = object : ShoppingActions {
             override suspend fun addItem(listUuid: String, name: String) = store.addItem(listUuid, name)
             override suspend fun createList(name: String) = store.createList(name)
@@ -77,6 +83,28 @@ class ScreenTest {
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     private fun waitFor(text: String) = compose.waitUntilAtLeastOneExists(hasText(text), 5000)
 
+    private fun installSpeechRecognizer() {
+        val recognizer = ComponentName("test", "Spracherkennung")
+        shadowOf(compose.activity.packageManager).apply {
+            addActivityIfNotPresent(recognizer)
+            addIntentFilterForActivity(
+                recognizer,
+                IntentFilter(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { addCategory(Intent.CATEGORY_DEFAULT) },
+            )
+        }
+    }
+
+    private fun speak(vararg results: String) {
+        compose.onNodeWithContentDescription("Sprechen").performClick()
+        val result = Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf(*results))
+        compose.runOnUiThread {
+            val activity = shadowOf(compose.activity)
+            activity.receiveResult(activity.nextStartedActivityForResult.intent, Activity.RESULT_OK, result)
+        }
+    }
+
+    private val itemList get() = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+
     private val input get() = compose.onNode(hasSetTextAction())
 
     @Test
@@ -89,6 +117,47 @@ class ScreenTest {
         compose.onNodeWithContentDescription("Brot: Menge verringern").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Brot: Menge erhöhen").performClick()
         waitFor("2")
+    }
+
+    @Test
+    fun `FA-308 Neuer Eintrag ist zu sehen und bleibt es, wenn der Platz kleiner wird`() {
+        showList(more = 20)
+        input.performTextInput("Brot")
+        input.performImeAction()
+        waitFor("Brot")
+        compose.onNodeWithContentDescription("Brot: Menge erhöhen").assertIsDisplayed()
+        // Die Vorschläge nehmen der Liste Höhe weg, wie die Tastatur auf dem Handy.
+        input.performTextInput("Mü")
+        waitFor("Müsli")
+        compose.onNodeWithContentDescription("Brot: Menge erhöhen").assertIsDisplayed().performClick()
+        waitFor("2")
+    }
+
+    @Test
+    fun `FA-308 Nach dem Sprechen ist der letzte Artikel zu sehen`() {
+        installSpeechRecognizer()
+        showList(more = 20)
+        speak("Eier und Butter")
+        waitFor("Butter")
+        input.performTextInput("Mü")
+        waitFor("Müsli")
+        compose.onNodeWithContentDescription("Butter: Menge erhöhen").assertIsDisplayed()
+    }
+
+    @Test
+    fun `FA-308 Einträge anderer bewegen die Liste nicht, eigenes Scrollen gilt`() {
+        showList(online = false, more = 20)
+        input.performTextInput("Brot")
+        input.performImeAction()
+        waitFor("Brot")
+        repeat(8) { itemList.performTouchInput { swipeDown() } }
+        compose.onNodeWithText("Milch").assertIsDisplayed()
+        input.performTextInput("Mü")
+        waitFor("Müsli")
+        runBlocking { store.addItem(LIST, "Von Ben") }
+        waitFor("Offline · 2 Änderungen ausstehend")
+        compose.waitForIdle()
+        compose.onNodeWithText("Milch").assertIsDisplayed()
     }
 
     @Test
@@ -114,22 +183,10 @@ class ScreenTest {
 
     @Test
     fun `FA-1003 Gesprochenes kommt sofort auf die Liste, Getipptes bleibt stehen`() {
-        val recognizer = ComponentName("test", "Spracherkennung")
-        shadowOf(compose.activity.packageManager).apply {
-            addActivityIfNotPresent(recognizer)
-            addIntentFilterForActivity(
-                recognizer,
-                IntentFilter(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { addCategory(Intent.CATEGORY_DEFAULT) },
-            )
-        }
+        installSpeechRecognizer()
         showList()
         input.performTextInput("Bro")
-        compose.onNodeWithContentDescription("Sprechen").performClick()
-        val result = Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf("Eier und milch und Butter", "Eier"))
-        compose.runOnUiThread {
-            val activity = shadowOf(compose.activity)
-            activity.receiveResult(activity.nextStartedActivityForResult.intent, Activity.RESULT_OK, result)
-        }
+        speak("Eier und milch und Butter", "Eier")
         waitFor("Butter")
         assertEquals(listOf("1 Milch", "1 Eier", "1 Butter"), runBlocking { store.shown() })
         input.assertTextContains("Bro")
