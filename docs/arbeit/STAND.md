@@ -1,22 +1,23 @@
 # Stand der Arbeit
 
-Aktualisiert: 24.12.2026
+Aktualisiert: 25.12.2026
 
 ## Erledigt
 
 - Projekt neu strukturiert: `./dev`, Docker-Testumgebung, Dokumentation, Prüfung auf GitHub, Veröffentlichung mit Vorschau
 - Synchronisation neu: Schema 6, `api/v1/`, jede Änderung wirkt genau einmal, die Web-App nutzt dieselben Regeln
 - Android-App: Einkaufzettel offline, Profil, Benutzerverwaltung, Widget, Teilen, Sprache, Dunkelmodus, Selbst-Update
-- Push über Firebase in Server und App, wartet auf das Firebase-Projekt; gegen das echte Firebase noch nicht getestet
+- Push über Firebase in Server und App, eingerichtet lokal und auf dem Server
 - `./dev android-start` startet Emulator und App
 - Lokale Entwicklung über HTTPS auf Port 8473 mit `mkcert`, auch für die Debug-App
 - Review der gesamten Änderung, Funde behoben
 
-Nichts davon ist auf GitHub oder auf dem Server.
+Die Web-App ist seit 25.12.2026 mit Schema 6 auf dem Server. Die App 1.0 läuft auf dem ersten Handy (Fairphone 4, Android 15), per USB
+installiert und noch nicht für die Familie veröffentlicht. Auf GitHub ist noch nichts davon.
 
 ## In Arbeit
 
-- [Android-App einführen](ANDROID_PLAN.md): Server aktualisieren, Schlüssel anlegen, auf echten Geräten testen
+- [Android-App einführen](ANDROID_PLAN.md): Alltagstest, dann für die Familie veröffentlichen
 
 ## Bekannt
 

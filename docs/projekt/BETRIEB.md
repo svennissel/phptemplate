@@ -108,7 +108,8 @@ Ohne diese Schritte läuft alles, nur aktualisiert sich das Widget bei geschloss
 6. Auf dem Server, nach `./dev deploy`: `./dev push-key <datei> --server`. Danach die geladene Schlüsseldatei löschen.
 7. Eine neue Fassung der App veröffentlichen. Erst sie kennt das Firebase-Projekt.
 
-Kommt nichts an, steht der Grund im PHP-Protokoll (lokal `./dev logs web`), Zeilen mit `Push:`.
+Kommt nichts an, steht der Grund im PHP-Protokoll (lokal `./dev logs web`), Zeilen mit `Push:`. Steht dort nichts, liegt es am Gerät: Ein Emulator, der
+aus dem Ruhezustand fortgesetzt wurde, hat eine tote Verbindung zu Google. `./dev android-start` verbindet ihn neu.
 
 ### Rückfragen von Google Play Protect
 

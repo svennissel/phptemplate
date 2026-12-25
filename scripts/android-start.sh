@@ -64,6 +64,12 @@ for ((i = 0; i < 180; i++)); do
 done
 ((i < 180)) || fehler "Android ist im Emulator nicht fertig gestartet. Protokoll: build/emulator.log"
 
+# Ein fortgesetzter Emulator hält seine alte Verbindung zu Google für offen und seine Uhr geht nach. Push käme erst Minuten später an.
+if [[ "$(adb shell settings get global airplane_mode_on | tr -d '\r')" == 0 ]]; then
+    adb shell "cmd connectivity airplane-mode enable; sleep 1; cmd connectivity airplane-mode disable" > /dev/null
+fi
+adb shell "sleep 2; cmd network_time_update_service force_refresh" > /dev/null || true
+
 meldung "App auf $geraet installieren und öffnen"
 adb reverse "tcp:$EINKAUF_PORT" "tcp:$EINKAUF_PORT" > /dev/null
 neu=1

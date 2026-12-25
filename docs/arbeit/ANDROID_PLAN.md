@@ -5,14 +5,13 @@ Die App ist gebaut. Aufbau und Regeln stehen in [Architektur, Abschnitt 4](../pr
 
 ## Reihenfolge
 
+Erledigt am 25.12.2026: Web-App veröffentlicht, Signaturschlüssel angelegt, Push eingerichtet, App auf Svens Handy installiert.
+
 1. Branch durchsehen und auf GitHub hochladen.
-2. Prüfen, dass sich eine Datenbank-Sicherung wiederherstellen lässt. Das Update hebt das Schema auf Version 6.
-3. `./dev deploy --vorschau`, dann `./dev deploy`. Die Web-App läuft unverändert weiter.
-4. `./dev android-key` (macht Sven selbst), den Ordner `~/.config/einkauf/` an zwei getrennten Orten sichern.
-5. Firebase-Projekt anlegen und Push einrichten, siehe [Betrieb](../projekt/BETRIEB.md), Abschnitt „Push einrichten“ (macht Sven selbst).
-6. Google-Konto mit eingeschränkter Verteilung anlegen, Paketname und Schlüssel registrieren, Handys freigeben.
-7. `./dev android-build --install` auf Svens Handy, danach `./dev android-release 1.0 "Erste Fassung"`.
-8. Alltagstest auf Svens Handy, dann das Galaxy S10e, dann alle.
+2. Prüfen, dass sich eine Datenbank-Sicherung wiederherstellen lässt und `~/.config/einkauf/` an zwei getrennten Orten gesichert ist.
+3. Google-Konto mit eingeschränkter Verteilung anlegen, Paketname und Schlüssel registrieren, Handys freigeben.
+4. Alltagstest auf Svens Handy, danach `./dev android-release 1.0 "Erste Fassung"`.
+5. Das Galaxy S10e, dann alle.
 
 ## Entschieden am 24.12.2026
 
