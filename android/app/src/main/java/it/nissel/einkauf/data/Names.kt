@@ -12,6 +12,12 @@ private val accents = Regex("\\p{Mn}+")
 
 fun normalizeName(name: String): String = name.replace(whitespace, " ").trim()
 
+private val spokenSeparator = Regex(",\\s+(und\\s+)?|\\s+und\\s+", RegexOption.IGNORE_CASE)
+
+/** Trennt Gesprochenes an „und“ und Aufzählungskommas in einzelne Artikel, groß geschrieben wie von der Tastatur. „1,5“ bleibt zusammen. */
+fun spokenItems(text: String): List<String> =
+    text.split(spokenSeparator).map(::normalizeName).filter { it.isNotEmpty() }.map { it.replaceFirstChar(Char::titlecase) }
+
 /** Vergleichsschlüssel für Artikel. Muss zu itemKey() in PHP und JavaScript passen: „Öl“ und „Ol“ sind verschieden. */
 fun itemKey(name: String): String = normalizeName(name).lowercase(Locale.ROOT)
 

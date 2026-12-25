@@ -144,6 +144,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.test.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.glance.appwidget.testing)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.androidx.work.testing)

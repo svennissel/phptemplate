@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -64,7 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -88,6 +88,7 @@ import it.nissel.einkauf.data.MAX_LIST_NAME
 import it.nissel.einkauf.data.ShoppingList
 import it.nissel.einkauf.data.Suggestion
 import it.nissel.einkauf.data.matchingSuggestions
+import it.nissel.einkauf.data.spokenItems
 import it.nissel.einkauf.sync.Me
 import it.nissel.einkauf.update.UpdateState
 import kotlinx.coroutines.async
@@ -387,7 +388,6 @@ private fun AddItemBar(listUuid: String, items: List<Item>, actions: ShoppingAct
     val suggestions by remember(listUuid) { actions.suggestions(listUuid) }.collectAsStateWithLifecycle(emptyList())
     val currentItems by rememberUpdatedState(items)
     val matches by remember { derivedStateOf { matchingSuggestions(text, suggestions, currentItems) } }
-    val keyboard = LocalSoftwareKeyboardController.current
 
     fun add(name: String) {
         if (name.isBlank()) return
@@ -399,9 +399,21 @@ private fun AddItemBar(listUuid: String, items: List<Item>, actions: ShoppingAct
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
         Column(Modifier.navigationBarsPadding().imePadding().padding(vertical = 8.dp)) {
             if (matches.isNotEmpty()) {
-                LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(Modifier.padding(bottom = 8.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(matches, key = { it }) { name ->
-                        SuggestionChip({ add(name) }, { Text(name, Modifier.widthIn(max = 240.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                        SuggestionChip(
+                            { add(name) },
+                            {
+                                Text(
+                                    name,
+                                    Modifier.widthIn(max = 240.dp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            },
+                            Modifier.heightIn(min = 56.dp),
+                        )
                     }
                 }
             }
@@ -413,9 +425,8 @@ private fun AddItemBar(listUuid: String, items: List<Item>, actions: ShoppingAct
                     placeholder = { Text("Artikel hinzufügen") },
                     trailingIcon = {
                         SpeechButton { spoken ->
-                            text = spoken.take(MAX_ITEM_NAME)
-                            focus.requestFocus()
-                            keyboard?.show()
+                            // Nacheinander, damit die Reihenfolge stimmt. Schon Getipptes bleibt im Feld.
+                            scope.launch { spokenItems(spoken).forEach { name -> actions.addItem(listUuid, name)?.let(onAdded) } }
                         }
                     },
                     singleLine = true,
@@ -428,7 +439,7 @@ private fun AddItemBar(listUuid: String, items: List<Item>, actions: ShoppingAct
     }
 }
 
-/** Spracherkennung des Handys. Der erkannte Text steht vor dem Hinzufügen im Feld. Fehlt sie, fehlt auch das Mikrofon. */
+/** Spracherkennung des Handys. Gesprochenes kommt sofort auf die Liste, anders als Getipptes. Fehlt sie, fehlt auch das Mikrofon. */
 @Composable
 private fun SpeechButton(onText: (String) -> Unit) {
     val context = LocalContext.current

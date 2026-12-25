@@ -24,11 +24,13 @@ Die App wird im Laden benutzt: einhändig, in Eile, oft mit schlechtem Netz. Dar
 
 ## Android-App
 
-- Eingabefeld und Vorschläge liegen unten, erreichbar mit dem Daumen. Zwischen Listen wird gewischt oder getippt.
+- Eingabefeld und Vorschläge liegen unten, erreichbar mit dem Daumen. Vorschläge sind so hoch wie das Eingabefeld, damit man sie sicher
+  trifft. Zwischen Listen wird gewischt oder getippt.
+- Sprechen fügt sofort hinzu, bei „Milch und Eier“ zwei Artikel. Getipptes wartet dagegen auf Enter oder „+“, weil man es noch ändert.
 - Der Kopf ist eine einzige Zeile: Bei mehreren Listen stehen die Tabs anstelle des Titels. Der Platz gehört den Artikeln.
 - Die zuletzt gezeigte Liste erscheint beim nächsten Start sofort, ohne Ladeanzeige.
 - Ohne Netz steht oben ruhig „Offline · 3 Änderungen ausstehend“. Gesperrt ist nur, was wirklich Netz braucht.
-- Im Widget wird nicht gelöscht, weil dort kein „Rückgängig“ möglich ist.
+- Im Widget steht die Menge vorn. Löschen geht dort direkt, der Eintrag bleibt wie in der App 3 Sekunden durchgestrichen mit „Rückgängig“.
 - Updates stören nie beim Einkaufen. Ein Punkt am Profilbild zeigt, dass eines bereitliegt.
 
 ## Sprache

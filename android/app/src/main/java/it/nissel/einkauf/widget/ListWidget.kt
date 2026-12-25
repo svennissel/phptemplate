@@ -14,10 +14,14 @@ import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.action.Action
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.components.Scaffold
 import androidx.glance.appwidget.lazy.LazyColumn
@@ -32,8 +36,10 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import it.nissel.einkauf.EinkaufApp
 import it.nissel.einkauf.MainActivity
@@ -41,15 +47,18 @@ import it.nissel.einkauf.R
 import it.nissel.einkauf.app
 import it.nissel.einkauf.data.Item
 import it.nissel.einkauf.data.ShoppingList
+import it.nissel.einkauf.data.ShoppingStore
 import it.nissel.einkauf.sync.SyncWorker
 import it.nissel.einkauf.ui.glanceColors
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 val listKey = stringPreferencesKey("list")
 
@@ -57,10 +66,10 @@ data class WidgetData(val signedIn: Boolean, val lists: List<ShoppingList>, val 
 
 private fun widgetData(app: EinkaufApp): Flow<WidgetData> =
     combine(app.store.session, app.store.lists, app.store.items, app.store.lastSync) { session, lists, items, lastSync ->
-        WidgetData(session != null, lists, items.mapValues { (_, list) -> list.filter { it.deleteAt == null } }, lastSync)
+        WidgetData(session != null, lists, items, lastSync)
     }
 
-/** Zeigt einen Einkaufzettel. Löschen geht nur in der App, weil hier kein „Rückgängig“ möglich ist. */
+/** Zeigt einen Einkaufzettel. Gelöschtes bleibt wie in der App kurz durchgestrichen stehen und lässt sich zurückholen. */
 class ListWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val data = widgetData(context.app)
@@ -76,19 +85,13 @@ class ListWidget : GlanceAppWidget() {
         val list = data.lists.firstOrNull { it.uuid == selected } ?: data.lists.firstOrNull()
         val items = data.items[list?.uuid].orEmpty()
         val open = actionStartActivity(MainActivity.openList(context, list?.uuid, addItem = false))
-        Scaffold(horizontalPadding = 12.dp, titleBar = { Title(context, list, data.lastSync) }) {
+        Scaffold(horizontalPadding = 0.dp, titleBar = { Title(context, list, data.lastSync) }) {
             when {
                 !data.signedIn -> Hint("Bitte zuerst in der App anmelden.", open)
                 items.isEmpty() -> Hint("Nichts einzukaufen.", open)
                 else -> LazyColumn(GlanceModifier.fillMaxSize()) {
-                    items(items, itemId = { it.uuid.hashCode().toLong() }) { item ->
-                        Row(GlanceModifier.fillMaxWidth().padding(vertical = 5.dp).clickable(open)) {
-                            Text(item.name, GlanceModifier.defaultWeight(), TextStyle(GlanceTheme.colors.onSurface, 15.sp), maxLines = 1)
-                            if (item.amount > 1) {
-                                Text("${item.amount} ×", style = TextStyle(GlanceTheme.colors.primary, 15.sp, FontWeight.Bold))
-                            }
-                        }
-                    }
+                    val digits = items.maxOf { it.amount }.toString().length
+                    items(items, itemId = { it.uuid.hashCode().toLong() }) { ItemRow(it, digits, open) }
                 }
             }
         }
@@ -100,9 +103,9 @@ class ListWidget : GlanceAppWidget() {
         val open = actionStartActivity(MainActivity.openList(context, list?.uuid, addItem = false))
         Row(GlanceModifier.fillMaxWidth().padding(start = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(GlanceModifier.defaultWeight().clickable(open)) {
-                Text(list?.name ?: "Einkauf", style = TextStyle(GlanceTheme.colors.primary, 16.sp, FontWeight.Bold), maxLines = 1)
+                Text(list?.name ?: "Einkauf", style = TextStyle(GlanceTheme.colors.primary, 18.sp, FontWeight.Bold), maxLines = 1)
                 if (lastSync != null) {
-                    Text("Stand ${syncTime(lastSync, System.currentTimeMillis())}", style = TextStyle(GlanceTheme.colors.onSurfaceVariant, 11.sp))
+                    Text("Stand ${syncTime(lastSync, System.currentTimeMillis())}", style = TextStyle(GlanceTheme.colors.onSurfaceVariant, 12.sp))
                 }
             }
             Image(
@@ -116,7 +119,56 @@ class ListWidget : GlanceAppWidget() {
 
     @Composable
     private fun Hint(text: String, open: Action) {
-        Text(text, GlanceModifier.fillMaxSize().clickable(open), TextStyle(GlanceTheme.colors.onSurfaceVariant, 14.sp))
+        Text(text, GlanceModifier.fillMaxSize().padding(horizontal = 12.dp).clickable(open), TextStyle(GlanceTheme.colors.onSurfaceVariant, 16.sp))
+    }
+}
+
+/** @param digits Stellen der größten Menge, damit alle Namen untereinander beginnen */
+@Composable
+fun ItemRow(item: Item, digits: Int, open: Action) {
+    val deleting = item.deleteAt != null
+    val nameColor = if (deleting) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface
+    Row(GlanceModifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(GlanceModifier.defaultWeight().clickable(open), verticalAlignment = Alignment.CenterVertically) {
+            Text("${item.amount}", GlanceModifier.width((12 * digits + 12).dp), TextStyle(GlanceTheme.colors.primary, 18.sp, FontWeight.Bold), maxLines = 1)
+            Text(
+                item.name,
+                GlanceModifier.defaultWeight(),
+                TextStyle(nameColor, 18.sp, textDecoration = if (deleting) TextDecoration.LineThrough else null),
+                maxLines = 1,
+            )
+        }
+        Image(
+            ImageProvider(if (deleting) R.drawable.ic_undo else R.drawable.ic_delete),
+            contentDescription = if (deleting) "${item.name}: Rückgängig" else "${item.name}: Löschen",
+            modifier = GlanceModifier.size(48.dp).padding(12.dp)
+                .clickable(actionRunCallback<DeleteAction>(actionParametersOf(itemParameter to item.uuid, undoParameter to deleting))),
+            colorFilter = ColorFilter.tint(if (deleting) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant),
+        )
+    }
+}
+
+val itemParameter = ActionParameters.Key<String>("item")
+val undoParameter = ActionParameters.Key<Boolean>("undo")
+
+/** Löscht einen Eintrag oder holt ihn zurück. */
+class DeleteAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val app = context.app
+        val item = parameters[itemParameter] ?: return
+        if (parameters[undoParameter] == true) {
+            app.store.undoDelete(item)
+        } else {
+            app.store.delete(item)
+            // Sendet auch dann, wenn Android die App gleich nach dem Tippen beendet.
+            SyncWorker.enqueue(app)
+            app.scope.launch {
+                delay(ShoppingStore.UNDO_MILLIS + 50)
+                app.sync.sync()
+                updateWidgets(app)
+            }
+        }
+        updateWidgets(app)
     }
 }
 

@@ -90,7 +90,10 @@ class ShoppingStoreTest {
         time += 3000
         assertEquals("delete_item", store.dueOperations().single().action)
         assertEquals(emptyList<String>(), store.shown())
+
+        // Zu spät: Das Löschen bleibt vorgemerkt.
         store.undoDelete(MILK)
+        assertEquals(1, store.pendingCount.first())
     }
 
     @Test

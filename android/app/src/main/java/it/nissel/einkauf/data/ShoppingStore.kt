@@ -71,8 +71,9 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
         }
     }
 
+    /** Wirkt nur, solange der Eintrag noch da ist: Das Widget kann „Rückgängig“ etwas zu lange anzeigen. */
     suspend fun undoDelete(itemUuid: String) = db.withTransaction {
-        if (dao.removeDeletion(itemUuid) > 0) dao.setDeleteAt(itemUuid, null)
+        if (dao.item(itemUuid)?.deleteAt != null && dao.removeDeletion(itemUuid) > 0) dao.setDeleteAt(itemUuid, null)
     }
 
     /** @return UUID der neuen Liste oder null, wenn der Name leer oder zu lang ist */

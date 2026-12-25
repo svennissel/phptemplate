@@ -6,6 +6,7 @@ import it.nissel.einkauf.data.Suggestion
 import it.nissel.einkauf.data.itemKey
 import it.nissel.einkauf.data.itemsFromText
 import it.nissel.einkauf.data.matchingSuggestions
+import it.nissel.einkauf.data.spokenItems
 import it.nissel.einkauf.sync.accessFromLink
 import it.nissel.einkauf.ui.CropArea
 import it.nissel.einkauf.widget.syncTime
@@ -72,5 +73,14 @@ class TextTest {
         assertEquals(Offset(50f, 50f), zoomed.move(Offset(900f, 900f), 1f, 400, 200).center)
         assertEquals(CropArea.MAX_ZOOM, start.move(Offset.Zero, 100f, 400, 200).zoom)
         assertEquals(start, start.move(Offset.Zero, 0.1f, 400, 200))
+    }
+
+    @Test
+    fun `FA-1003 Gesprochenes wird an und getrennt`() {
+        assertEquals(listOf("Milch"), spokenItems("milch"))
+        assertEquals(listOf("Frische Milch", "Eier", "Butter"), spokenItems("frische Milch und Eier Und Butter"))
+        assertEquals(listOf("Milch", "Eier", "Butter"), spokenItems("Milch, Eier, und Butter"))
+        assertEquals(listOf("Hundefutter", "1,5 Liter Wasser"), spokenItems("Hundefutter und 1,5 Liter Wasser"))
+        assertEquals(emptyList<String>(), spokenItems("  "))
     }
 }

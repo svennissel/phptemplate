@@ -1,6 +1,12 @@
 package it.nissel.einkauf
 
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -17,6 +23,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import it.nissel.einkauf.data.Item
 import it.nissel.einkauf.data.ShoppingList
@@ -38,6 +45,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 
 /** Bedienung der Bildschirme mit echter lokaler Datenbank, ohne Server */
 @RunWith(AndroidJUnit4::class)
@@ -100,8 +108,31 @@ class ScreenTest {
         compose.waitForIdle()
         assertEquals(1, runBlocking { store.itemsNow().size })
         // Der Vorschlag, nicht das Eingabefeld mit demselben Text
-        compose.onNode(hasText("Müsli") and !hasSetTextAction()).performClick()
+        compose.onNode(hasText("Müsli") and !hasSetTextAction()).assertHeightIsAtLeast(56.dp).performClick()
         compose.waitUntil(5000) { runBlocking { store.itemsNow().size } == 2 }
+    }
+
+    @Test
+    fun `FA-1003 Gesprochenes kommt sofort auf die Liste, Getipptes bleibt stehen`() {
+        val recognizer = ComponentName("test", "Spracherkennung")
+        shadowOf(compose.activity.packageManager).apply {
+            addActivityIfNotPresent(recognizer)
+            addIntentFilterForActivity(
+                recognizer,
+                IntentFilter(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { addCategory(Intent.CATEGORY_DEFAULT) },
+            )
+        }
+        showList()
+        input.performTextInput("Bro")
+        compose.onNodeWithContentDescription("Sprechen").performClick()
+        val result = Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf("Eier und milch und Butter", "Eier"))
+        compose.runOnUiThread {
+            val activity = shadowOf(compose.activity)
+            activity.receiveResult(activity.nextStartedActivityForResult.intent, Activity.RESULT_OK, result)
+        }
+        waitFor("Butter")
+        assertEquals(listOf("1 Milch", "1 Eier", "1 Butter"), runBlocking { store.shown() })
+        input.assertTextContains("Bro")
     }
 
     @Test

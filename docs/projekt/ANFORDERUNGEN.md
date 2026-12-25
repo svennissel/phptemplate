@@ -91,11 +91,12 @@ Es gibt eine Web-App und eine Android-App auf denselben Daten. Ohne Zusatz gilt 
 |---|---|---|
 | FA-1001 | Ein Widget zeigt eine wählbare Liste mit Mengen und dem Zeitpunkt des letzten Abgleichs. Antippen öffnet sie, „+“ öffnet das Eingabefeld. | Hand |
 | FA-1002 | Text aus anderen Apps lässt sich teilen: Jede Zeile wird ein Artikel, vor dem Hinzufügen änderbar und abwählbar. | Test |
-| FA-1003 | Artikel lassen sich sprechen. Der erkannte Text steht vor dem Hinzufügen im Feld. | Hand |
+| FA-1003 | Gesprochene Artikel kommen sofort auf die Liste. „und“ sowie Aufzählungskommas trennen mehrere Artikel. Getippter Text bleibt im Feld. | Test |
 | FA-1004 | Die Darstellung folgt dem hellen oder dunklen Modus des Geräts. | Hand |
 | FA-1005 | Der gesamte Einkaufzettel ist ohne Netz lesbar und änderbar, auch nach einem Neustart. Nur Profil und Benutzerverwaltung brauchen Netz. | Test |
 | FA-1006 | Änderungen anderer erscheinen bei geöffneter App nach wenigen Sekunden. | Test |
 | FA-1007 | Ändert jemand etwas, holt die App anderer den neuen Stand auch geschlossen und aktualisiert das Widget. Es erscheint keine Benachrichtigung. Im Ruhezustand kann Android das bis zur nächsten Nutzung verzögern. | Test |
+| FA-1008 | Im Widget lässt sich ein Eintrag direkt löschen und 3 Sekunden lang zurückholen, ohne die App zu öffnen. | Test |
 | FA-1101 | Die App findet neue Fassungen auf dem eigenen Server, prüft und installiert sie nach einmaliger Erlaubnis selbst. | Test |
 | FA-1102 | Das Web-Profil bietet die App zum Laden an und meldet sie mit einem Antippen an. | Test |
 
