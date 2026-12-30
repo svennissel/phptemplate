@@ -110,6 +110,14 @@ function createShoppingList(string $name, ?string $uuid = null): ?int {
     return (int)$pdo->lastInsertId();
 }
 
+/** Löscht einen Einkaufzettel endgültig. Einträge und Vorschläge entfernt die Datenbank mit. */
+function deleteShoppingList(int $id): void {
+    global $pdo;
+    $stmt = $pdo->prepare('DELETE FROM shopping_lists WHERE id = ?');
+    $stmt->execute([$id]);
+    queuePush();
+}
+
 /**
  * Fügt einen Eintrag hinzu und zählt ihn für die Vorschläge. Steht der Artikel schon auf der Liste, bleibt es bei
  * einem Eintrag mit der größeren der beiden Mengen.

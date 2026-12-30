@@ -127,6 +127,7 @@ Web-App und Android-App nutzen dieselbe Logik in `includes/operations.php`, nur 
 | `update_item_amount` | `item_uuid` oder `item_id`, `delta` |
 | `delete_item` | `item_uuid` oder `item_id` |
 | `create_list` | `list_uuid`, `name` |
+| `delete_list` | `list_uuid`; nur von Admins, sonst `rejected` |
 
 - **Genau einmal:** Jede Änderung trägt eine `op_id`. Kommt sie erneut, liefert der Server das ursprüngliche Ergebnis.
 - **Einzeln:** Ungültige Änderungen werden abgelehnt und blockieren die übrigen nicht. In `api/v1/` ist jede eine eigene Transaktion;
@@ -134,7 +135,7 @@ Web-App und Android-App nutzen dieselbe Logik in `includes/operations.php`, nur 
 - **Zusammenführen:** Steht der Artikel schon auf der Liste (Leerraum und Groß-/Kleinschreibung egal, Umlaute verschieden), bleibt der
   vorhandene Eintrag mit der größeren Menge; das Ergebnis ist `merged` mit dessen UUID. Spätere Mengenänderungen über die eigene UUID
   gelten für den vorhandenen Eintrag, ein Löschen dagegen nicht.
-- **Schon gelöscht** ist kein Fehler, sondern `applied`.
+- **Schon gelöscht** ist kein Fehler, sondern `applied`. Neue Artikel für eine gelöschte Liste werden dagegen abgelehnt.
 - Fehlen `op_id` und UUIDs (altes Format der Web-App), funktioniert alles bis auf den Schutz vor Wiederholung.
 
 ### 3.2 `api/v1/`
@@ -156,7 +157,7 @@ Der vollständige Stand statt einzelner Unterschiede ist Absicht, siehe [Entsche
 
 ### 3.3 Push
 
-`includes/push.php` weckt über Firebase alle anderen Apps, sobald sich etwas geändert hat. `queuePush()` steht in den vier schreibenden
+`includes/push.php` weckt über Firebase alle anderen Apps, sobald sich etwas geändert hat. `queuePush()` steht in den fünf schreibenden
 Funktionen von `includes/shopping.php` und gilt damit für alle Schreibwege. Gesendet wird einmal am Ende der Anfrage, unter PHP-FPM erst
 nach der Antwort. Fehler landen im Protokoll und stören das Speichern nie.
 

@@ -56,6 +56,15 @@ class ServerContractTest {
         assertEquals(expected, second.itemsNow(list).map { it.name to it.amount })
         assertEquals(0, first.pendingCount.first() + second.pendingCount.first())
         assertEquals(setOf("Milch", "Käse"), first.suggestions(list).first().map { it.name }.toSet())
+
+        // FA-204: Nur der Admin kann die Liste löschen.
+        first.deleteList(list)
+        assertTrue(firstSync.sync())
+        assertTrue(first.lists.first().any { it.uuid == list })
+        second.deleteList(list)
+        assertTrue(secondSync.sync())
+        assertTrue(firstSync.sync())
+        assertTrue(first.lists.first().none { it.uuid == list })
     }
 
     @Test

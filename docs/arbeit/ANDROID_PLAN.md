@@ -32,4 +32,4 @@ erste Fassung 1.0.1 veröffentlicht.
 
 - Ausweichweg, falls Google den eigenen Update-Weg unpraktisch macht: interner Test bei Google Play, bis 100 Personen mit Google-Konten.
 
-Später möglich: Listen umbenennen, löschen und sortieren; Login-Link einer Person erneuern.
+Später möglich: Listen umbenennen und sortieren; Login-Link einer Person erneuern.

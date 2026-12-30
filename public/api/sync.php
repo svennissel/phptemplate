@@ -31,7 +31,7 @@ try {
     $results = inTransaction(static function () use ($changes, $currentUser): array {
         $results = [];
         foreach ($changes as $change) {
-            $result = applyOperation($change, (int)$currentUser['id']);
+            $result = applyOperation($change, (int)$currentUser['id'], (bool)$currentUser['is_admin']);
             $tempId = is_array($change) ? ($change['data']['temp_id'] ?? null) : null;
             if ($tempId && $result['item_uuid'] !== null) {
                 $results[] = [

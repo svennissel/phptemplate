@@ -1,6 +1,6 @@
 # Stand der Arbeit
 
-Aktualisiert: 25.12.2026
+Aktualisiert: 30.12.2026
 
 ## Erledigt
 
@@ -11,6 +11,8 @@ Aktualisiert: 25.12.2026
 - `./dev android-start` startet Emulator und App
 - Lokale Entwicklung über HTTPS auf Port 8473 mit `mkcert`, auch für die Debug-App
 - Review der gesamten Änderung, Funde behoben
+- Admins löschen Einkaufzettel in der Android-App durch langes Drücken (FA-204). Noch nicht veröffentlicht: zuerst die Web-App,
+  dann die App, sonst lehnt der Server das Löschen ab
 
 Die Web-App ist seit 25.12.2026 mit Schema 6 auf dem Server. Die Android-App ist seit demselben Tag veröffentlicht, zuerst
 als 1.0.1, aktuell als 1.0.3, und läuft auf dem ersten Handy (Fairphone 4, Android 15). Auf GitHub ist noch nichts davon.

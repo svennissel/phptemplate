@@ -6,7 +6,7 @@ Die App wird im Laden benutzt: einhändig, in Eile, oft mit schlechtem Netz. Dar
 
 1. **Sofort reagieren.** Jede Eingabe ändert die Anzeige unmittelbar. Der Server wird im Hintergrund informiert.
 2. **Nie blockieren.** Fehlendes Netz verhindert keine Bedienung des Einkaufzettels.
-3. **Fehler verzeihen.** Löschen ist zurückholbar statt durch Rückfragen gebremst. Nur Unwiderrufliches (Benutzer löschen) fragt nach.
+3. **Fehler verzeihen.** Löschen ist zurückholbar statt durch Rückfragen gebremst. Nur Unwiderrufliches (Benutzer oder Einkaufzettel löschen) fragt nach.
 4. **Wenig tippen.** Vorschläge decken den Normalfall ab, das Eingabefeld bleibt nach dem Hinzufügen bereit.
 5. **Keine Überraschungen.** Der Zurück-Knopf schließt zuerst den offenen Dialog. Getippter Text löst nie von allein etwas aus.
 
@@ -30,6 +30,8 @@ Die App wird im Laden benutzt: einhändig, in Eile, oft mit schlechtem Netz. Dar
 - Nach dem Hinzufügen ist der neue Eintrag zu sehen, damit man gleich die Menge ändern kann. Bei mehreren gesprochenen ist es der
   letzte. Einträge anderer bewegen die Liste nicht, sonst tippt man daneben.
 - Der Kopf ist eine einzige Zeile: Bei mehreren Listen stehen die Tabs anstelle des Titels. Der Platz gehört den Artikeln.
+- Admins löschen einen Einkaufzettel durch langes Drücken auf seinen Tab. Bewusst ohne sichtbaren Knopf: Das kommt selten vor und darf
+  beim Einkaufen nicht versehentlich passieren.
 - Die zuletzt gezeigte Liste erscheint beim nächsten Start sofort, ohne Ladeanzeige.
 - Ohne Netz steht oben ruhig „Offline · 3 Änderungen ausstehend“. Gesperrt ist nur, was wirklich Netz braucht.
 - Im Widget steht die Menge vorn. Löschen geht dort direkt, der Eintrag bleibt wie in der App 3 Sekunden durchgestrichen mit „Rückgängig“.

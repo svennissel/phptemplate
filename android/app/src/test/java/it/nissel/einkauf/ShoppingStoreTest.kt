@@ -173,6 +173,35 @@ class ShoppingStoreTest {
     }
 
     @Test
+    fun `FA-204 Gelöschte Liste verschwindet sofort mit Artikeln und Vorschlägen`() = test {
+        val other = store.createList("Baumarkt")!!
+        store.addItem(other, "Schrauben")
+        store.changeAmount(MILK, 1)
+        store.deleteList(LIST)
+        store.deleteList(LIST)
+        assertEquals(listOf("Baumarkt"), store.lists.first().map { it.name })
+        assertEquals(emptyList<String>(), store.shown())
+        assertEquals(1, store.itemsNow(other).size)
+        assertEquals(emptyList<Any>(), store.suggestions(LIST).first())
+        val sent = store.dueOperations()
+        assertEquals(LIST, sent.single { it.action == "delete_list" }.listUuid)
+
+        // Ein älterer Serverstand bringt sie nicht zurück, solange das Löschen offen ist.
+        receive(emptyList(), response(snapshot(milk())))
+        assertEquals(listOf("Baumarkt"), store.lists.first().map { it.name })
+        assertEquals(emptyList<String>(), store.shown())
+    }
+
+    @Test
+    fun `FA-204 Lehnt der Server das Löschen der Liste ab, ist sie wieder da`() = test {
+        store.deleteList(LIST)
+        val sent = store.dueOperations()
+        assertEquals(1, receive(sent, response(snapshot(milk()), OperationResult(sent.single().opId, "rejected"))))
+        assertEquals(listOf("Supermarkt"), store.lists.first().map { it.name })
+        assertEquals(listOf("1 Milch"), store.shown())
+    }
+
+    @Test
     fun `Auf anderem Gerät gelöschter Eintrag kommt durch Mengenänderung nicht zurück`() = test {
         store.changeAmount(MILK, 1)
         receive(emptyList(), response(snapshot()))

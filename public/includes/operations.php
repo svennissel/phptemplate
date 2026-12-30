@@ -18,7 +18,7 @@ function isUuid(mixed $value): bool {
  *
  * @return array{status:string, item_uuid:string|null}
  */
-function applyOperation(mixed $operation, int $userId): array {
+function applyOperation(mixed $operation, int $userId, bool $isAdmin): array {
     $rejected = ['status' => OPERATION_REJECTED, 'item_uuid' => null];
     if (!is_array($operation) || !is_string($operation['action'] ?? null)) {
         return $rejected;
@@ -26,7 +26,7 @@ function applyOperation(mixed $operation, int $userId): array {
     $data = is_array($operation['data'] ?? null) ? $operation['data'] : [];
     $opId = isUuid($operation['op_id'] ?? null) ? $operation['op_id'] : null;
 
-    return inTransaction(function () use ($operation, $data, $opId, $userId): array {
+    return inTransaction(function () use ($operation, $data, $opId, $userId, $isAdmin): array {
         global $pdo;
         if ($opId !== null) {
             // Der Primärschlüssel lässt eine gleichzeitige Wiederholung warten, bis die erste fertig ist.
@@ -44,6 +44,7 @@ function applyOperation(mixed $operation, int $userId): array {
             'delete_item' => applyToItem($data, true, static fn(int $id) => deleteShoppingListItem($id)),
             'update_item_amount' => applyToItem($data, false, static fn(int $id) => changeShoppingListItemAmount($id, toInt($data['delta'] ?? 0))),
             'create_list' => applyCreateList($data),
+            'delete_list' => applyDeleteList($data, $isAdmin),
             default => ['status' => OPERATION_REJECTED, 'item_uuid' => null],
         };
 
@@ -121,6 +122,24 @@ function applyCreateList(array $data): array {
     $created = isUuid($data['list_uuid'] ?? null) && is_string($data['name'] ?? null)
         && createShoppingList($data['name'], $data['list_uuid']) !== null;
     return ['status' => $created ? OPERATION_APPLIED : OPERATION_REJECTED, 'item_uuid' => null];
+}
+
+/**
+ * Nur für Admins. Gibt es die Liste nicht mehr, ist das kein Fehler.
+ *
+ * @param array<string, mixed> $data
+ * @return array{status:string, item_uuid:string|null}
+ */
+function applyDeleteList(array $data, bool $isAdmin): array {
+    $uuid = $data['list_uuid'] ?? null;
+    if (!$isAdmin || !isUuid($uuid)) {
+        return ['status' => OPERATION_REJECTED, 'item_uuid' => null];
+    }
+    $id = findIdByUuid('shopping_lists', $uuid);
+    if ($id !== null) {
+        deleteShoppingList($id);
+    }
+    return ['status' => OPERATION_APPLIED, 'item_uuid' => null];
 }
 
 /** @param 'shopping_lists'|'shopping_list_items' $table */

@@ -85,6 +85,11 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
         return uuid
     }
 
+    /** Endgültig und für alle. Der Server übernimmt es nur von Admins, sonst kommt die Liste mit dem nächsten Stand zurück. */
+    suspend fun deleteList(listUuid: String) = db.withTransaction {
+        if (dao.list(listUuid) != null) perform(PendingOperation(opId = newUuid(), action = DELETE_LIST, listUuid = listUuid))
+    }
+
     private suspend fun perform(operation: PendingOperation) {
         dao.enqueue(operation)
         apply(operation)
@@ -96,6 +101,11 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
         when (operation.action) {
             CREATE_LIST -> if (dao.list(operation.listUuid!!) == null) {
                 dao.insertLists(listOf(ShoppingList(operation.listUuid, operation.name!!, dao.nextListPosition())))
+            }
+            DELETE_LIST -> {
+                dao.deleteList(operation.listUuid!!)
+                dao.deleteItems(operation.listUuid)
+                dao.deleteSuggestions(operation.listUuid)
             }
             ADD_ITEM -> {
                 val existing = findItem(operation.listUuid!!, operation.name!!)
@@ -238,6 +248,7 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
         const val DELETE_ITEM = "delete_item"
         const val UPDATE_AMOUNT = "update_item_amount"
         const val CREATE_LIST = "create_list"
+        const val DELETE_LIST = "delete_list"
 
         private const val ACCESS = "access"
         private const val ME = "me"

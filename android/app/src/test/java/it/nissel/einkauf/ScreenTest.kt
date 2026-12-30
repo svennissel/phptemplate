@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
@@ -44,6 +45,7 @@ import it.nissel.einkauf.ui.UserActions
 import it.nissel.einkauf.ui.UserAdministration
 import java.io.IOException
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -61,12 +63,13 @@ class ScreenTest {
     private val db = testDatabase()
     private val store = ShoppingStore(db)
 
-    private fun showList(online: Boolean = true, more: Int = 0) {
+    private fun showList(online: Boolean = true, more: Int = 0, admin: Boolean = false) {
         val others = Array(more) { ItemDto("artikel-$it", LIST, "Artikel $it", 1, 2) }
         runBlocking { store.signIn("zugang-anna", response(snapshot(milk(), *others))) }
         val actions = object : ShoppingActions {
             override suspend fun addItem(listUuid: String, name: String) = store.addItem(listUuid, name)
             override suspend fun createList(name: String) = store.createList(name)
+            override fun deleteList(list: ShoppingList) = runBlocking { store.deleteList(list.uuid) }
             override fun changeAmount(item: Item, delta: Int) = runBlocking { store.changeAmount(item.uuid, delta) }
             override fun delete(item: Item) = runBlocking { store.delete(item.uuid) }
             override fun undoDelete(item: Item) = runBlocking { store.undoDelete(item.uuid) }
@@ -75,7 +78,7 @@ class ScreenTest {
         val states = combine(store.lists, store.items, store.pendingCount, flowOf(online), ::ShoppingState)
         compose.setContent {
             val state by states.collectAsState(null)
-            EinkaufTheme { state?.let { ShoppingScreen(it, Me(1, "Anna", false), actions) } }
+            EinkaufTheme { state?.let { ShoppingScreen(it, Me(1, "Anna", admin), actions) } }
         }
         waitFor("Milch")
     }
@@ -206,6 +209,43 @@ class ScreenTest {
     }
 
     @Test
+    fun `FA-204 Admin löscht Einkaufzettel nach Rückfrage`() {
+        showList(admin = true)
+        runBlocking { store.createList("Baumarkt") }
+        waitFor("Baumarkt")
+        compose.onNodeWithText("Baumarkt").performClick()
+        waitFor("Nichts einzukaufen.\nFüge unten den ersten Artikel hinzu.")
+
+        compose.onNodeWithText("Baumarkt").performTouchInput { longClick() }
+        compose.onNodeWithText("„Baumarkt“ löschen?").assertIsDisplayed()
+        compose.onNodeWithText("Abbrechen").performClick()
+        assertEquals(2, runBlocking { store.lists.first().size })
+
+        // Der gezeigte letzte Tab fällt weg, danach steht die übrige Liste da.
+        compose.onNodeWithText("Baumarkt").performTouchInput { longClick() }
+        compose.onNodeWithText("Einkaufzettel löschen").performClick()
+        compose.waitUntil(5000) { compose.onAllNodes(hasText("Baumarkt")).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Milch").assertIsDisplayed()
+
+        // Bei nur einer Liste steht der Name als Titel da.
+        compose.onNodeWithText("Supermarkt").performTouchInput { longClick() }
+        compose.onNodeWithText("Der Einkaufzettel verschwindet mit 1 Artikel bei allen. Das lässt sich nicht rückgängig machen.").assertIsDisplayed()
+        compose.onNodeWithText("Einkaufzettel löschen").performClick()
+        waitFor("Noch kein Einkaufzettel vorhanden.\nLege oben den ersten an.")
+    }
+
+    @Test
+    fun `FA-204 Ohne Admin-Recht bewirkt langes Drücken nichts`() {
+        showList()
+        compose.onNodeWithText("Supermarkt").performTouchInput { longClick() }
+        compose.onNodeWithText("„Supermarkt“ löschen?").assertDoesNotExist()
+        runBlocking { store.createList("Baumarkt") }
+        waitFor("Baumarkt")
+        compose.onNodeWithText("Baumarkt").performTouchInput { longClick() }
+        compose.onNodeWithText("„Baumarkt“ löschen?").assertDoesNotExist()
+    }
+
+    @Test
     fun `FA-502 Fehlendes Netz und offene Änderungen sind sichtbar`() {
         showList(online = false)
         compose.onNodeWithText("Offline").assertIsDisplayed()
@@ -253,7 +293,7 @@ class ScreenTest {
 
         compose.onNodeWithContentDescription("Benutzer anlegen").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("Clara")
-        compose.onNodeWithText("Darf Benutzer verwalten").performClick()
+        compose.onNodeWithText("Darf Benutzer verwalten und Einkaufzettel löschen").performClick()
         compose.onNodeWithText("Speichern").performClick()
         waitFor("Clara")
         assertEquals(true, users.last().isAdmin)

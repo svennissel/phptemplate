@@ -10,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -46,7 +49,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -65,11 +67,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -110,6 +118,7 @@ data class ShoppingState(
 interface ShoppingActions {
     suspend fun addItem(listUuid: String, name: String): AddedItem?
     suspend fun createList(name: String): String?
+    fun deleteList(list: ShoppingList)
     fun changeAmount(item: Item, delta: Int)
     fun delete(item: Item)
     fun undoDelete(item: Item)
@@ -127,6 +136,7 @@ fun ShoppingRoute(me: Me, request: ListRequest?, requestDone: () -> Unit, openPr
         object : ShoppingActions {
             override suspend fun addItem(listUuid: String, name: String) = save { app.store.addItem(listUuid, name) }
             override suspend fun createList(name: String) = save { app.store.createList(name) }
+            override fun deleteList(list: ShoppingList) = change { app.store.deleteList(list.uuid) }
             override fun changeAmount(item: Item, delta: Int) = change { app.store.changeAmount(item.uuid, delta) }
             override fun delete(item: Item) = change { app.store.delete(item.uuid) }
             override fun undoDelete(item: Item) = change { app.store.undoDelete(item.uuid) }
@@ -184,6 +194,8 @@ fun ShoppingScreen(
     val pager = rememberPagerState(lists.indexOfFirst { it.uuid == startList }.coerceAtLeast(0)) { lists.size }
     val focus = remember { FocusRequester() }
     var createList by rememberSaveable { mutableStateOf(false) }
+    // UUID der Liste, deren Löschen gerade bestätigt werden soll
+    var deleteList by rememberSaveable { mutableStateOf<String?>(null) }
     // Welche Liste gezeigt werden soll, sobald sie in der Datenbank steht.
     var target by rememberSaveable { mutableStateOf<String?>(null) }
     var highlight by remember { mutableStateOf<String?>(null) }
@@ -218,16 +230,18 @@ fun ShoppingScreen(
         }
     }
 
-    val current = state.lists.getOrNull(pager.currentPage)
+    // Wurde die letzte Seite gelöscht, zeigt der Pager noch kurz dahinter.
+    val current = state.lists.getOrNull(pager.currentPage) ?: state.lists.lastOrNull()
+    val askDelete: ((ShoppingList) -> Unit)? = if (me.isAdmin) ({ deleteList = it.uuid }) else null
     Scaffold(
         topBar = {
             TopAppBar(
                 // Bei mehreren Listen ersetzen die Tabs den Titel, der Platz gehört den Artikeln.
                 title = {
                     if (state.lists.size > 1) {
-                        ListTabs(state.lists, pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
+                        ListTabs(state.lists, pager.currentPage, askDelete) { scope.launch { pager.animateScrollToPage(it) } }
                     } else {
-                        Text(current?.name ?: "Einkauf", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        ListTitle(current, askDelete)
                     }
                 },
                 expandedHeight = 48.dp,
@@ -271,19 +285,73 @@ fun ShoppingScreen(
             scope.launch { target = actions.createList(name) }
         }
     }
+    // Löscht jemand anderes die Liste inzwischen, verschwindet auch die Rückfrage.
+    state.lists.firstOrNull { it.uuid == deleteList }?.let { list ->
+        DeleteListDialog(list, state.items[list.uuid].orEmpty().count { it.deleteAt == null }, close = { deleteList = null }) {
+            deleteList = null
+            actions.deleteList(list)
+        }
+    }
 }
 
+private const val DELETE_LIST = "Einkaufzettel löschen"
+
+/** [delete] ist nur für Admins gesetzt und wird durch langes Drücken ausgelöst. Das kann der Tab von Material nicht. */
 @Composable
-private fun ListTabs(lists: List<ShoppingList>, selected: Int, select: (Int) -> Unit) {
-    PrimaryScrollableTabRow(selected.coerceAtMost(lists.lastIndex), edgePadding = 0.dp, divider = {}) {
+private fun ListTabs(lists: List<ShoppingList>, selected: Int, delete: ((ShoppingList) -> Unit)?, select: (Int) -> Unit) {
+    val selectedIndex = selected.coerceAtMost(lists.lastIndex)
+    PrimaryScrollableTabRow(selectedIndex, edgePadding = 0.dp, divider = {}) {
         lists.forEachIndexed { index, list ->
-            Tab(
-                selected = index == selected,
-                onClick = { select(index) },
-                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                text = { Text(list.name, Modifier.widthIn(max = 160.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            )
+            Box(
+                Modifier
+                    .height(48.dp)
+                    .semantics { this.selected = index == selectedIndex }
+                    .combinedClickable(
+                        role = Role.Tab,
+                        onLongClickLabel = DELETE_LIST.takeIf { delete != null },
+                        onLongClick = delete?.let { { it(list) } },
+                        onClick = { select(index) },
+                    )
+                    .padding(horizontal = 16.dp),
+                Alignment.Center,
+            ) {
+                Text(
+                    list.name,
+                    Modifier.widthIn(max = 160.dp),
+                    if (index == selectedIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
+    }
+}
+
+/** Titel, solange es höchstens eine Liste gibt. Reagiert nur auf langes Drücken und meldet sich deshalb nicht als Schaltfläche. */
+@Composable
+private fun ListTitle(list: ShoppingList?, delete: ((ShoppingList) -> Unit)?) {
+    val haptics = LocalHapticFeedback.current
+    val currentDelete by rememberUpdatedState(delete)
+    val longPress = if (list == null || delete == null) {
+        Modifier
+    } else {
+        Modifier
+            .pointerInput(list) {
+                detectTapGestures(onLongPress = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    currentDelete?.invoke(list)
+                })
+            }
+            .semantics {
+                onLongClick(DELETE_LIST) {
+                    currentDelete?.invoke(list)
+                    true
+                }
+            }
+    }
+    Box(longPress.heightIn(min = 48.dp), Alignment.CenterStart) {
+        Text(list?.name ?: "Einkauf", maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -498,6 +566,22 @@ private fun CreateListDialog(close: () -> Unit, create: (String) -> Unit) {
             )
         },
         confirmButton = { TextButton({ create(name) }, enabled = name.isNotBlank()) { Text("Erstellen") } },
+        dismissButton = { TextButton(close) { Text("Abbrechen") } },
+    )
+}
+
+@Composable
+private fun DeleteListDialog(list: ShoppingList, itemCount: Int, close: () -> Unit, delete: () -> Unit) {
+    val content = when (itemCount) {
+        0 -> "Der Einkaufzettel verschwindet"
+        1 -> "Der Einkaufzettel verschwindet mit 1 Artikel"
+        else -> "Der Einkaufzettel verschwindet mit $itemCount Artikeln"
+    }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("„${list.name}“ löschen?") },
+        text = { Text("$content bei allen. Das lässt sich nicht rückgängig machen.") },
+        confirmButton = { TextButton(delete) { Text(DELETE_LIST, color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(close) { Text("Abbrechen") } },
     )
 }

@@ -34,6 +34,7 @@ Es gibt eine Web-App und eine Android-App auf denselben Daten. Ohne Zusatz gilt 
 | FA-201 | Jeder kann neue Listen anlegen. Ein Name ist Pflicht. | Test |
 | FA-202 | Alle sehen alle Listen und wechseln über die untere Navigation. | Test |
 | FA-203 | Ohne oder mit unbekannter Auswahl erscheint die älteste Liste. | Test |
+| FA-204 | Android-App: Nur Admins löschen einen Einkaufzettel, durch langes Drücken auf seinen Tab oder, bei nur einem, auf den Titel. Nach Rückfrage verschwindet er samt Artikeln und Vorschlägen endgültig bei allen. | Test |
 | FA-301 | Ein Eintrag wird per Eingabefeld hinzugefügt und erscheint sofort. Das Feld ist danach leer und bereit. | Test |
 | FA-302 | Die Menge lässt sich erhöhen und verringern, nie unter 1. | Test |
 | FA-303 | Ein erledigter Eintrag wird gelöscht und ist 3 Sekunden lang mit „Rückgängig“ zurückholbar. Ein Seitenwechsel verhindert das Löschen nicht. | Test |

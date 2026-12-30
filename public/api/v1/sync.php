@@ -23,7 +23,7 @@ if ($device !== null) {
 $results = [];
 foreach ($operations as $operation) {
     $results[] = ['op_id' => is_array($operation) ? ($operation['op_id'] ?? null) : null]
-        + applyOperation($operation, (int)$currentUser['id']);
+        + applyOperation($operation, (int)$currentUser['id'], (bool)$currentUser['is_admin']);
 }
 if ($operations !== [] && random_int(1, 100) === 1) {
     forgetOldOperations();

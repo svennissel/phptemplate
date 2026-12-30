@@ -177,7 +177,7 @@ private fun UserDialog(user: ManagedUser?, canDelete: Boolean, close: () -> Unit
                 OutlinedTextField(name, { name = it.take(MAX_USER_NAME) }, label = { Text("Name") }, singleLine = true)
                 Row(Modifier.fillMaxWidth().toggleable(isAdmin, role = Role.Checkbox) { isAdmin = it }, verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(isAdmin, null, Modifier.padding(12.dp))
-                    Text("Darf Benutzer verwalten")
+                    Text("Darf Benutzer verwalten und Einkaufzettel löschen")
                 }
                 if (canDelete) TextButton(delete) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
             }

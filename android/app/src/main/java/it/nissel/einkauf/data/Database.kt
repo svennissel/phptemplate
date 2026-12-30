@@ -64,6 +64,9 @@ interface ShoppingDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLists(lists: List<ShoppingList>)
 
+    @Query("DELETE FROM lists WHERE uuid = :uuid")
+    suspend fun deleteList(uuid: String)
+
     @Query("DELETE FROM lists")
     suspend fun clearLists()
 
@@ -94,6 +97,9 @@ interface ShoppingDao {
     @Query("DELETE FROM items WHERE uuid IN (SELECT itemUuid FROM outbox WHERE `action` = 'delete_item' AND notBefore <= :now)")
     suspend fun removeExpired(now: Long)
 
+    @Query("DELETE FROM items WHERE listUuid = :listUuid")
+    suspend fun deleteItems(listUuid: String)
+
     @Query("DELETE FROM items")
     suspend fun clearItems()
 
@@ -114,6 +120,9 @@ interface ShoppingDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSuggestions(suggestions: List<Suggestion>)
+
+    @Query("DELETE FROM suggestions WHERE listUuid = :listUuid")
+    suspend fun deleteSuggestions(listUuid: String)
 
     @Query("DELETE FROM suggestions")
     suspend fun clearSuggestions()

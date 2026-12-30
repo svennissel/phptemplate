@@ -146,6 +146,31 @@ class ApiV1Test extends IntegrationsTest
         self::assertSame([['name' => 'Gut', 'amount' => MAX_AMOUNT]], $this->eintraege($liste));
     }
 
+    /** FA-204 */
+    public function testNurAdminsLoeschenListen(): void
+    {
+        [$liste, $listeUuid] = $this->liste();
+        [$andere] = $this->liste('Bleibt');
+        $this->eintrag($liste, 'Milch');
+        $this->eintrag($andere, 'Brot');
+        $loeschen = fn (): array => $this->aenderung('delete_list', ['list_uuid' => $listeUuid]);
+
+        self::assertSame('rejected', $this->sync([$loeschen()])->daten()['results'][0]['status']);
+        self::assertCount(1, $this->eintraege($liste), 'Ohne Admin-Recht bleibt alles erhalten');
+
+        $antwort = $this->sync([$loeschen(), $loeschen(), $this->aenderung('delete_list', ['list_uuid' => 'x'])], null, self::ADMIN)->daten();
+        self::assertSame(['applied', 'applied', 'rejected'], array_column($antwort['results'], 'status'), 'Schon gelöscht ist kein Fehler');
+        self::assertNotContains($listeUuid, array_column($antwort['snapshot']['lists'], 'uuid'));
+        self::assertNull(getShoppingList($liste));
+        self::assertSame([], $this->eintraege($liste));
+        self::assertSame(0, (int) $this->sql('SELECT COUNT(*) FROM shopping_item_usage WHERE list_id = ?', [$liste])->fetchColumn());
+        self::assertCount(1, $this->eintraege($andere));
+
+        // Ein anderes Gerät war offline und kennt die Löschung noch nicht.
+        $spaet = $this->aenderung('add_item', ['list_uuid' => $listeUuid, 'item_uuid' => createUuid(), 'name' => 'Zu spät']);
+        self::assertSame('rejected', $this->sync([$spaet])->daten()['results'][0]['status']);
+    }
+
     /** NFA-05, FA-307: Echte Gleichzeitigkeit, je 12 Anfragen auf einmal. */
     public function testGleichzeitigeAnfragen(): void
     {
