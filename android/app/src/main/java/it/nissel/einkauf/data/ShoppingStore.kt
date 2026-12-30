@@ -29,6 +29,10 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
     val users: Flow<Map<Int, User>> = dao.observeUsers().distinctUntilChanged().map { it.associateBy(User::id) }
     val pendingCount: Flow<Int> = dao.observeOutboxSize().distinctUntilChanged()
     val lastSync: Flow<Long?> = dao.observeMeta(LAST_SYNC).distinctUntilChanged().map { it?.toLong() }
+    /** Feste Produktauswahlen nach Kennung. */
+    val catalogs: Flow<Map<String, Catalog>> = dao.observeMeta(CATALOGS).distinctUntilChanged().map { json ->
+        json?.let { Api.json.decodeFromString<List<Catalog>>(it) }.orEmpty().associateBy(Catalog::id)
+    }
     val session: Flow<Session?> =
         combine(dao.observeMeta(ACCESS), dao.observeMeta(ME), dao.observeMeta(REVOKED)) { access, me, revoked ->
             if (access == null || me == null) null else Session(access, Api.json.decodeFromString(me), revoked == "true")
@@ -55,6 +59,28 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
         }
     }
 
+    /** Wie [addItem], aber was schon auf der Liste steht, wird eins mehr. */
+    suspend fun addProduct(listUuid: String, name: String): AddedItem? = db.withTransaction {
+        val present = findItem(listUuid, name)?.takeIf { it.deleteAt == null }
+        if (present != null) changeAmount(present.uuid, 1)
+        addItem(listUuid, name)
+    }
+
+    /** Gibt einem Eintrag andere Optionen. Steht das Ergebnis schon auf der Liste, zählt die Menge dort dazu. */
+    suspend fun changeProduct(itemUuid: String, name: String) = db.withTransaction {
+        val item = dao.item(itemUuid) ?: return@withTransaction
+        if (item.deleteAt != null || itemKey(item.name) == itemKey(name)) return@withTransaction
+        val target = findItem(item.listUuid, name)
+        if (target != null && target.deleteAt == null) {
+            changeAmount(target.uuid, item.amount)
+        } else {
+            val added = addItem(item.listUuid, name, item.amount) ?: return@withTransaction
+            // Der Eintrag war gerade am Verschwinden, seine alte Menge zählt nicht mehr.
+            if (target != null) changeAmount(added.uuid, item.amount - target.amount)
+        }
+        perform(PendingOperation(opId = newUuid(), action = DELETE_ITEM, itemUuid = itemUuid))
+    }
+
     suspend fun changeAmount(itemUuid: String, delta: Int) = db.withTransaction {
         val item = dao.item(itemUuid) ?: return@withTransaction
         val effective = (item.amount + delta).coerceIn(1, MAX_AMOUNT) - item.amount
@@ -76,12 +102,15 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
         if (dao.item(itemUuid)?.deleteAt != null && dao.removeDeletion(itemUuid) > 0) dao.setDeleteAt(itemUuid, null)
     }
 
-    /** @return UUID der neuen Liste oder null, wenn der Name leer oder zu lang ist */
-    suspend fun createList(name: String): String? {
+    /**
+     * @param catalog Kennung der festen Produktauswahl oder null
+     * @return UUID der neuen Liste oder null, wenn der Name leer oder zu lang ist
+     */
+    suspend fun createList(name: String, catalog: String? = null): String? {
         val normalized = name.trim()
         if (normalized.isEmpty() || normalized.length > MAX_LIST_NAME) return null
         val uuid = newUuid()
-        db.withTransaction { perform(PendingOperation(opId = newUuid(), action = CREATE_LIST, listUuid = uuid, name = normalized)) }
+        db.withTransaction { perform(PendingOperation(opId = newUuid(), action = CREATE_LIST, listUuid = uuid, name = normalized, catalog = catalog)) }
         return uuid
     }
 
@@ -100,7 +129,7 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
     private suspend fun apply(operation: PendingOperation) {
         when (operation.action) {
             CREATE_LIST -> if (dao.list(operation.listUuid!!) == null) {
-                dao.insertLists(listOf(ShoppingList(operation.listUuid, operation.name!!, dao.nextListPosition())))
+                dao.insertLists(listOf(ShoppingList(operation.listUuid, operation.name!!, dao.nextListPosition(), operation.catalog)))
             }
             DELETE_LIST -> {
                 dao.deleteList(operation.listUuid!!)
@@ -161,7 +190,11 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
 
     suspend fun isRevoked(): Boolean = dao.meta(REVOKED) == "true"
 
-    suspend fun knownState(): String? = dao.meta(STATE)
+    /** Kataloge ohne Stand hat eine ältere App gespeichert, die vielleicht nicht alles daraus kannte: dann alles neu holen. */
+    suspend fun knownState(): String? =
+        if (dao.meta(CATALOGS) != null && knownCatalogs() == null) null else dao.meta(STATE)
+
+    suspend fun knownCatalogs(): String? = dao.meta(CATALOG_STATE)
 
     /** Kennung dieser Installation bei Firebase, null ohne Push. */
     suspend fun device(): String? = dao.meta(DEVICE)
@@ -188,7 +221,7 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
         }
         response.snapshot?.let { snapshot ->
             dao.clearLists()
-            dao.insertLists(snapshot.lists.mapIndexed { index, it -> ShoppingList(it.uuid, it.name, index) })
+            dao.insertLists(snapshot.lists.mapIndexed { index, it -> ShoppingList(it.uuid, it.name, index, it.catalog) })
             dao.clearItems()
             dao.insertItems(snapshot.items.mapIndexed { index, it -> Item(it.uuid, it.listUuid, it.name, it.amount, it.userId, index) })
             dao.clearUsers()
@@ -196,6 +229,10 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
             dao.clearSuggestions()
             dao.insertSuggestions(snapshot.suggestions.map { Suggestion(it.listUuid, it.name, it.count, it.lastAdded) })
             dao.setMeta(Meta(ME, Api.json.encodeToString(snapshot.me)))
+            if (snapshot.catalogs != null) {
+                dao.setMeta(Meta(CATALOGS, Api.json.encodeToString(snapshot.catalogs)))
+                snapshot.catalogState?.let { dao.setMeta(Meta(CATALOG_STATE, it)) }
+            }
             dao.setMeta(Meta(STATE, response.state))
             dao.outbox().forEach { apply(it) }
         }
@@ -254,6 +291,8 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
         private const val ME = "me"
         private const val REVOKED = "revoked"
         private const val STATE = "state"
+        private const val CATALOGS = "catalogs"
+        private const val CATALOG_STATE = "catalog_state"
         private const val LAST_SYNC = "last_sync"
         private const val DEVICE = "device"
     }

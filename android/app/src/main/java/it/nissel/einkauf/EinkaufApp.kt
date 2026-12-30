@@ -36,6 +36,12 @@ open class EinkaufApp : Application() {
     val sync by lazy { SyncEngine(store, api) }
     val updater by lazy { Updater(this, api) }
 
+    private val bundledPhotos by lazy { assets.list("").orEmpty().toSet() }
+
+    /** Mitgelieferte Produktfotos brauchen kein Netz, neuere kommen vom Server. */
+    fun productPhoto(photo: String): String =
+        if (photo in bundledPhotos) "file:///android_asset/$photo" else api.productPhotoUrl(photo)
+
     val isVisible: Boolean
         get() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 

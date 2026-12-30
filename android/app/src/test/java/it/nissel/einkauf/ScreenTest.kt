@@ -17,15 +17,19 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
@@ -63,24 +67,26 @@ class ScreenTest {
     private val db = testDatabase()
     private val store = ShoppingStore(db)
 
-    private fun showList(online: Boolean = true, more: Int = 0, admin: Boolean = false) {
+    private fun showList(online: Boolean = true, more: Int = 0, admin: Boolean = false, catalog: Boolean = false) {
         val others = Array(more) { ItemDto("artikel-$it", LIST, "Artikel $it", 1, 2) }
-        runBlocking { store.signIn("zugang-anna", response(snapshot(milk(), *others))) }
+        runBlocking { store.signIn("zugang-anna", response(if (catalog) catalogSnapshot() else snapshot(milk(), *others))) }
         val actions = object : ShoppingActions {
             override suspend fun addItem(listUuid: String, name: String) = store.addItem(listUuid, name)
-            override suspend fun createList(name: String) = store.createList(name)
+            override suspend fun createList(name: String, catalog: String?) = store.createList(name, catalog)
+            override suspend fun addProduct(listUuid: String, name: String) = store.addProduct(listUuid, name)
+            override fun changeProduct(item: Item, name: String) = runBlocking { store.changeProduct(item.uuid, name) }
             override fun deleteList(list: ShoppingList) = runBlocking { store.deleteList(list.uuid) }
             override fun changeAmount(item: Item, delta: Int) = runBlocking { store.changeAmount(item.uuid, delta) }
             override fun delete(item: Item) = runBlocking { store.delete(item.uuid) }
             override fun undoDelete(item: Item) = runBlocking { store.undoDelete(item.uuid) }
             override fun suggestions(listUuid: String) = store.suggestions(listUuid)
         }
-        val states = combine(store.lists, store.items, store.pendingCount, flowOf(online), ::ShoppingState)
+        val states = combine(store.lists, store.items, store.pendingCount, flowOf(online), store.catalogs, ::ShoppingState)
         compose.setContent {
             val state by states.collectAsState(null)
             EinkaufTheme { state?.let { ShoppingScreen(it, Me(1, "Anna", admin), actions) } }
         }
-        waitFor("Milch")
+        waitFor(if (catalog) "Big Mac" else "Milch")
     }
 
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
@@ -243,6 +249,139 @@ class ScreenTest {
         waitFor("Baumarkt")
         compose.onNodeWithText("Baumarkt").performTouchInput { longClick() }
         compose.onNodeWithText("„Baumarkt“ löschen?").assertDoesNotExist()
+    }
+
+    @Test
+    fun `FA-1201 Neue Liste mit fester Produktauswahl`() {
+        showList(catalog = true)
+        compose.onNodeWithContentDescription("Neuer Einkaufzettel").performClick()
+        compose.onNodeWithText("Produkte von Burgerladen zur Auswahl").performClick()
+        compose.onNode(hasSetTextAction() and hasText("Name")).assertTextContains("Burgerladen").performTextReplacement("Freitag")
+        compose.onNodeWithText("Erstellen").performClick()
+        waitFor("Freitag")
+        assertEquals(listOf(burgers.id, burgers.id), runBlocking { store.lists.first().map { it.catalog } })
+    }
+
+    @Test
+    fun `FA-1202, FA-1203 Kachel antippen, Optionen wählen und hinzufügen`() {
+        showList(catalog = true)
+        itemList.performScrollToNode(hasText("Royal"))
+        compose.onNodeWithText("Royal").performClick()
+        waitFor("Hinzufügen")
+        compose.onNodeWithText("Ketchup").assertDoesNotExist()
+        compose.onNodeWithText("Menü").performClick()
+        compose.onNodeWithText("Ketchup").performClick()
+        compose.onNode(hasText("Hinzufügen") and !hasSetTextAction()).performClick()
+        compose.waitUntil(5000) { compose.onAllNodes(hasContentDescription("1 gewählt")).fetchSemanticsNodes().size == 1 }
+        itemList.performTouchInput { swipeDown() }
+        waitFor("Menü, Ketchup")
+        assertEquals(listOf("1 Royal (Menü, Ketchup)"), runBlocking { store.shown() })
+    }
+
+    @Test
+    fun `FA-1202 Produkt ohne Optionen kommt mit einem Antippen auf die Liste`() {
+        showList(catalog = true)
+        repeat(2) {
+            // Die Kachel steht unten, nach dem ersten Mal trägt oben auch eine Zeile diesen Namen.
+            itemList.performTouchInput { swipeUp() }
+            compose.onAllNodesWithText("Pommes").onLast().performClick()
+            compose.waitForIdle()
+        }
+        compose.waitUntil(5000) { runBlocking { store.shown() } == listOf("2 Pommes") }
+    }
+
+    @Test
+    fun `FA-1204 Optionen eines Eintrags ändern und löschen`() {
+        showList(catalog = true)
+        runBlocking { store.addProduct(LIST, "Nuggets (6er)") }
+        waitFor("6er")
+        compose.onNodeWithText("6er").performClick()
+        waitFor("Übernehmen")
+        compose.onNodeWithText("9er").performClick()
+        compose.onNodeWithText("Übernehmen").performClick()
+        waitFor("9er")
+        assertEquals(listOf("1 Nuggets (9er)"), runBlocking { store.shown() })
+
+        compose.onNodeWithText("9er").performClick()
+        waitFor("Löschen")
+        compose.onNodeWithText("Löschen").performClick()
+        waitFor("Rückgängig")
+        compose.onNodeWithText("Rückgängig").performClick()
+        compose.waitUntil(5000) { runBlocking { store.itemsNow().single().deleteAt } == null }
+    }
+
+    @Test
+    fun `FA-1203 Fester Inhalt steht im Blatt und beim gewählten Produkt`() {
+        showList(catalog = true)
+        runBlocking { store.addProduct(LIST, "Kindermenü (Ketchup)") }
+        waitFor("Burger, Saft · Ketchup")
+        compose.onNodeWithText("Burger, Saft · Ketchup").performClick()
+        waitFor("Burger, Saft")
+        compose.onNodeWithText("Mayo").performClick()
+        compose.onNodeWithText("Übernehmen").performClick()
+        waitFor("Burger, Saft · Mayo")
+        assertEquals(listOf("1 Kindermenü (Mayo)"), runBlocking { store.shown() })
+    }
+
+    @Test
+    fun `FA-1205 Eingabefeld schlägt alle Produkte vor und nimmt freien Text`() {
+        showList(catalog = true)
+        input.performTextInput("cola")
+        waitFor("Cola Zero 0,5l")
+        compose.onNodeWithText("Cola Zero 0,5l").performClick()
+        compose.waitUntil(5000) { runBlocking { store.shown() } == listOf("1 Cola Zero 0,5l") }
+        input.assertTextContains("")
+
+        // Genau getippt gilt es als Produkt, sonst als freier Text.
+        input.performTextInput("cola zero 0,5l")
+        input.performImeAction()
+        compose.waitUntil(5000) { runBlocking { store.shown() } == listOf("2 Cola Zero 0,5l") }
+        input.performTextInput("Servietten")
+        input.performImeAction()
+        waitFor("Servietten")
+        assertEquals(listOf("2 Cola Zero 0,5l", "1 Servietten"), runBlocking { store.shown() })
+    }
+
+    @Test
+    fun `FA-1205 Vorschlag mit Optionen öffnet das Auswahlblatt`() {
+        showList(catalog = true)
+        input.performTextInput("nugg")
+        compose.onAllNodesWithText("Nuggets").onLast().performClick()
+        waitFor("9er")
+        compose.onNodeWithText("9er").performClick()
+        compose.onNode(hasText("Hinzufügen") and !hasSetTextAction()).performClick()
+        compose.waitUntil(5000) { runBlocking { store.shown() } == listOf("1 Nuggets (9er)") }
+    }
+
+    @Test
+    fun `FA-1205 Produkte ohne Kachel haben auch Optionen`() {
+        showList(catalog = true)
+        input.performTextInput("eis")
+        compose.onNodeWithText("Eis mit Cola").performClick()
+        waitFor("Sahne")
+        compose.onNodeWithText("Sahne").performClick()
+        compose.onNode(hasText("Hinzufügen") and !hasSetTextAction()).performClick()
+        compose.waitUntil(5000) { runBlocking { store.shown() } == listOf("1 Eis mit Cola (Sahne)") }
+        waitFor("Sahne")
+        compose.onNodeWithText("Sahne").performClick()
+        waitFor("Übernehmen")
+    }
+
+    @Test
+    fun `FA-1205 Gesprochenes kommt mit den üblichen Optionen auf die Liste`() {
+        installSpeechRecognizer()
+        showList(catalog = true)
+        speak("nuggets und Servietten")
+        compose.waitUntil(5000) { runBlocking { store.shown() }.toSet() == setOf("1 Nuggets (6er)", "1 Servietten") }
+    }
+
+    @Test
+    fun `FA-1204 Fremder Eintrag auf der Liste bleibt sichtbar und löschbar`() {
+        showList(catalog = true)
+        runBlocking { store.addItem(LIST, "Servietten") }
+        waitFor("Servietten")
+        compose.onNodeWithContentDescription("Servietten: Löschen").performClick()
+        waitFor("Rückgängig")
     }
 
     @Test

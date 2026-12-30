@@ -1,7 +1,8 @@
 <?php
 /**
  * Synchronisation der Android-App: nimmt Änderungen entgegen und liefert den vollständigen Stand,
- * falls er sich gegenüber known_state geändert hat.
+ * falls er sich gegenüber known_state geändert hat. Kataloge sind groß und ändern sich selten: Sie fehlen im Stand,
+ * solange known_catalogs noch stimmt.
  */
 require_once __DIR__ . '/../../includes/api.php';
 require_once __DIR__ . '/../../includes/operations.php';
@@ -39,6 +40,10 @@ $snapshot['me'] = [
 ];
 $state = hash('sha256', json_encode($snapshot, JSON_THROW_ON_ERROR));
 $response = ['results' => $results, 'state' => $state];
+$snapshot['catalog_state'] = hash('sha256', json_encode($snapshot['catalogs'], JSON_THROW_ON_ERROR));
+if (($request['known_catalogs'] ?? null) === $snapshot['catalog_state']) {
+    unset($snapshot['catalogs']);
+}
 if (($request['known_state'] ?? null) !== $state) {
     $response['snapshot'] = $snapshot;
 }

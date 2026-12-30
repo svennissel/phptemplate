@@ -102,6 +102,16 @@ Es gibt eine Web-App und eine Android-App auf denselben Daten. Ohne Zusatz gilt 
 | FA-1101 | Die App findet neue Fassungen auf dem eigenen Server, prüft und installiert sie nach einmaliger Erlaubnis selbst. | Test |
 | FA-1102 | Das Web-Profil bietet die App zum Laden an und meldet sie mit einem Antippen an. | Test |
 
+## Feste Produktauswahl (Android-App)
+
+| Nr. | Anforderung | Nachweis |
+|---|---|---|
+| FA-1201 | Beim Anlegen eines Einkaufzettels lässt sich eine feste Produktauswahl wählen, z. B. McDonalds. Die Auswahl kommt vom Server, neue Produkte brauchen kein Update der App. | Test |
+| FA-1202 | Ein solcher Zettel zeigt oben das Gewählte und darunter die Produkte als Kacheln mit Foto. Antippen öffnet die Optionen; ohne Optionen kommt das Produkt sofort auf die Liste. Nochmal dasselbe erhöht die Menge, andere Optionen ergeben einen eigenen Eintrag. | Test |
+| FA-1203 | Optionen können sich ausschließen (6er oder 9er), Pflicht sein oder erst mit einer anderen erscheinen (Soße nur zum Menü). Alles, was es als Menü gibt, hat dieselben Menü-Optionen. Fester Inhalt, z. B. eines Happy Meals, steht im Auswahlblatt und beim gewählten Produkt. | Test |
+| FA-1204 | Antippen eines gewählten Produkts ändert seine Optionen oder löscht es. Andere Einträge, z. B. aus der Web-App, bleiben sichtbar und löschbar. | Test |
+| FA-1205 | Das Eingabefeld schlägt beim Tippen alle Produkte des Anbieters mit Foto vor. Ein Vorschlag wirkt wie eine Kachel. Passt keiner, kommt der Text ohne Foto auf die Liste. Die Fotos sind in der App enthalten und ohne Netz da. | Test, Fotos von Hand |
+
 ## Technische Anforderungen
 
 | Nr. | Anforderung | Nachweis |

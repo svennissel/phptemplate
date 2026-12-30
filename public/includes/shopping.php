@@ -95,17 +95,18 @@ function inTransaction(callable $callback): mixed {
 /**
  * Legt einen Einkaufzettel an. Existiert die UUID schon, wird nichts verändert.
  *
+ * @param string|null $catalog Kennung aus includes/catalog.php für eine feste Produktauswahl
  * @return int|null ID oder null bei ungültigem Namen
  */
-function createShoppingList(string $name, ?string $uuid = null): ?int {
+function createShoppingList(string $name, ?string $uuid = null, ?string $catalog = null): ?int {
     global $pdo;
     $name = trim($name);
     if ($name === '' || mb_strlen($name) > MAX_LIST_NAME) {
         return null;
     }
     $uuid ??= createUuid();
-    $stmt = $pdo->prepare('INSERT INTO shopping_lists (name, uuid) VALUES (?, ?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)');
-    $stmt->execute([$name, $uuid]);
+    $stmt = $pdo->prepare('INSERT INTO shopping_lists (name, uuid, catalog) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)');
+    $stmt->execute([$name, $uuid, $catalog]);
     queuePush();
     return (int)$pdo->lastInsertId();
 }

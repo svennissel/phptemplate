@@ -54,7 +54,7 @@ class SyncEngine(private val store: ShoppingStore, private val api: Api) {
                 val batch = due.take(BATCH)
                 // Nach eigenen Änderungen immer den vollen Stand holen: Er ersetzt die vorläufige lokale Anwendung.
                 val knownState = if (batch.isEmpty()) store.knownState() else null
-                val response = api.sync(access, SyncRequest(knownState, batch.map { it.toDto() }), store.device())
+                val response = api.sync(access, SyncRequest(knownState, batch.map { it.toDto() }, store.knownCatalogs()), store.device())
                 // Inzwischen abgemeldet: Die Antwort gehört nicht mehr zu diesen Daten.
                 val rejected = store.applyResponse(batch, response, access) ?: return@withLock false
                 if (rejected > 0) _rejected.tryEmit(rejected)
@@ -84,7 +84,7 @@ class SyncEngine(private val store: ShoppingStore, private val api: Api) {
     /** Wartet nicht auf einen laufenden Abgleich, der ohne Netz lange dauern kann. */
     suspend fun signOut() = store.signOut()
 
-    private fun PendingOperation.toDto() = OperationDto(opId, action, OperationData(listUuid, itemUuid, name, amount, delta))
+    private fun PendingOperation.toDto() = OperationDto(opId, action, OperationData(listUuid, itemUuid, name, amount, delta, catalog))
 
     private companion object {
         const val INTERVAL = 5_000L

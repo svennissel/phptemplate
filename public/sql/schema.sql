@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS meta_info (
     value VARCHAR(255) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT INTO meta_info (`key`, value) VALUES ('schema_version', '6')
+INSERT INTO meta_info (`key`, value) VALUES ('schema_version', '7')
     ON DUPLICATE KEY UPDATE value = VALUES(value);
 
 CREATE TABLE IF NOT EXISTS users (
@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS shopping_lists (
     name        VARCHAR(120) NOT NULL,
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     uuid        CHAR(36)     DEFAULT NULL,
+    catalog     VARCHAR(32)  DEFAULT NULL,
     UNIQUE KEY uq_shopping_lists_uuid (uuid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

@@ -3,6 +3,7 @@ package it.nissel.einkauf
 import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import it.nissel.einkauf.data.ShoppingStore
+import it.nissel.einkauf.data.initialSelection
 import it.nissel.einkauf.sync.Api
 import it.nissel.einkauf.sync.SyncEngine
 import java.io.ByteArrayOutputStream
@@ -56,6 +57,16 @@ class ServerContractTest {
         assertEquals(expected, second.itemsNow(list).map { it.name to it.amount })
         assertEquals(0, first.pendingCount.first() + second.pendingCount.first())
         assertEquals(setOf("Milch", "Käse"), first.suggestions(list).first().map { it.name }.toSet())
+
+        // FA-1201: Der Katalog kommt vom Server.
+        val menu = first.createList("Menü ${System.nanoTime()}", "mcdonalds")!!
+        assertTrue(firstSync.sync())
+        assertTrue(secondSync.sync())
+        assertEquals("mcdonalds", second.lists.first().single { it.uuid == menu }.catalog)
+        val catalog = second.catalogs.first().getValue("mcdonalds")
+        assertEquals("Chicken McNuggets (6er)", catalog.products.single { it.name == "Chicken McNuggets" }.initialSelection().itemName)
+        assertTrue(catalog.matching("mcchicken").isNotEmpty())
+        second.deleteList(menu)
 
         // FA-204: Nur der Admin kann die Liste löschen.
         first.deleteList(list)

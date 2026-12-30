@@ -4,6 +4,7 @@
  * api/v1/sync.php (Android-App). Regeln: docs/projekt/ARCHITEKTUR.md, Abschnitt „Synchronisation“.
  */
 require_once __DIR__ . '/shopping.php';
+require_once __DIR__ . '/catalog.php';
 
 const OPERATION_APPLIED = 'applied';
 const OPERATION_MERGED = 'merged';
@@ -119,8 +120,10 @@ function applyToItem(array $data, bool $isDelete, callable $callback): array {
  * @return array{status:string, item_uuid:string|null}
  */
 function applyCreateList(array $data): array {
+    // Kennt der Server den Katalog nicht, entsteht eine gewöhnliche Liste.
+    $catalog = isCatalog($data['catalog'] ?? null) ? $data['catalog'] : null;
     $created = isUuid($data['list_uuid'] ?? null) && is_string($data['name'] ?? null)
-        && createShoppingList($data['name'], $data['list_uuid']) !== null;
+        && createShoppingList($data['name'], $data['list_uuid'], $catalog) !== null;
     return ['status' => $created ? OPERATION_APPLIED : OPERATION_REJECTED, 'item_uuid' => null];
 }
 
@@ -169,7 +172,7 @@ function getSnapshot(): array {
         $pdo->exec("UPDATE $table SET uuid = UUID() WHERE uuid IS NULL");
     }
     return [
-        'lists' => $pdo->query('SELECT uuid, name FROM shopping_lists ORDER BY created_at, id')->fetchAll(),
+        'lists' => $pdo->query('SELECT uuid, name, catalog FROM shopping_lists ORDER BY created_at, id')->fetchAll(),
         'items' => $pdo->query('
             SELECT i.uuid, l.uuid AS list_uuid, i.name, i.amount, i.user_id
             FROM shopping_list_items i JOIN shopping_lists l ON l.id = i.list_id
@@ -181,5 +184,6 @@ function getSnapshot(): array {
             FROM shopping_item_usage u JOIN shopping_lists l ON l.id = u.list_id
             ORDER BY l.id, u.usage_count DESC, u.last_added_at DESC, u.name
         ')->fetchAll(),
+        'catalogs' => getCatalogs(),
     ];
 }

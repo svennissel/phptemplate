@@ -64,6 +64,9 @@ android {
         }
     }
 
+    // Produktfotos aus ./dev katalog-fotos, damit sie ohne Netz da sind. Fehlen sie, lädt die App sie vom Server.
+    sourceSets.getByName("main").assets.directories += rootProject.file("../public/uploads/katalog").path
+
     // Dem Zertifikat des lokalen Servers (./dev start) vertrauen nur Fassungen, die auch mit ihm sprechen.
     val localCa = rootProject.file("../.lokal/android")
     if (localCa.exists()) {

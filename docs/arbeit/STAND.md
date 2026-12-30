@@ -5,12 +5,14 @@ Aktualisiert: 30.12.2026
 ## Erledigt
 
 - Projekt neu strukturiert: `./dev`, Docker-Testumgebung, Dokumentation, Prüfung auf GitHub, Veröffentlichung mit Vorschau
-- Synchronisation neu: Schema 6, `api/v1/`, jede Änderung wirkt genau einmal, die Web-App nutzt dieselben Regeln
+- Synchronisation neu: `api/v1/`, jede Änderung wirkt genau einmal, die Web-App nutzt dieselben Regeln
 - Android-App: Einkaufzettel offline, Profil, Benutzerverwaltung, Widget, Teilen, Sprache, Dunkelmodus, Selbst-Update
 - Push über Firebase in Server und App, eingerichtet lokal und auf dem Server
 - `./dev android-start` startet Emulator und App
 - Lokale Entwicklung über HTTPS auf Port 8473 mit `mkcert`, auch für die Debug-App
 - Review der gesamten Änderung, Funde behoben
+- Einkaufzettel mit fester Produktauswahl, zuerst McDonalds (FA-1201 bis FA-1205). Noch nicht veröffentlicht: `./dev deploy`,
+  `./dev katalog-fotos --server`, dann die App. Weitere Produkte folgen
 - Admins löschen Einkaufzettel in der Android-App durch langes Drücken (FA-204). Noch nicht veröffentlicht: zuerst die Web-App,
   dann die App, sonst lehnt der Server das Löschen ab
 

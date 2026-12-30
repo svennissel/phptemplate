@@ -24,6 +24,7 @@ Für die Web-App sind Docker und `mkcert` nötig (für Tests genügt Docker), f�
 | `./dev android-build` | Signierte App bauen, mit `--install` auf ein Handy am USB-Kabel spielen |
 | `./dev android-release` | Neue Fassung der App veröffentlichen |
 | `./dev push-key` | Dienstkonto für Push hinterlegen, lokal oder mit `--server` auf dem Server |
+| `./dev katalog-fotos` | Produktfotos der Kataloge für die App laden, mit `--server` auch auf den Server übertragen |
 | `./dev android-profile` | Startprofil neu aufzeichnen, nach größeren Änderungen an der Oberfläche; nur mit Emulator |
 
 ## Lokale Entwicklung
@@ -58,6 +59,16 @@ App aufrufen (spielt Migrationen ein) und Antwort prüfen.
 2. Nur bei beschädigten Daten die Sicherung einspielen, auf dem Server: `gunzip -c ~/backups/einkauf/<datei>.sql.gz | mariadb -u <benutzer> -p <datenbank>`
 
 Die letzten 10 Sicherungen bleiben erhalten.
+
+## Produkte eines Katalogs ändern
+
+1. `public/includes/catalogs/<katalog>.json` ergänzen, Aufbau in [Architektur, Abschnitt 2.6](ARCHITEKTUR.md).
+   Ein neues Foto bekommt einen neuen Dateinamen, sonst zeigen die Handys weiter das alte.
+2. `./dev katalog-fotos` lädt fehlende Fotos, `./dev test php --filter Katalog` prüft den Aufbau.
+3. `./dev deploy`, danach `./dev katalog-fotos --server`. Die Apps übernehmen es beim nächsten Abgleich, ohne Update.
+4. Die nächste Fassung der App enthält die neuen Fotos fest; `./dev android-release` lädt fehlende vor dem Bau.
+
+Die Fotos gehören den Herstellern und kommen nicht ins Repository. Fehlt eines auf dem Server, zeigt die App den Anfangsbuchstaben.
 
 ## Neuer Server
 

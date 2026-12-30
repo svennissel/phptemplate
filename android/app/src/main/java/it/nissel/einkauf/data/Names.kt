@@ -22,7 +22,7 @@ fun spokenItems(text: String): List<String> =
 fun itemKey(name: String): String = normalizeName(name).lowercase(Locale.ROOT)
 
 /** Nur für die Suche in Vorschlägen: Akzente zählen nicht, wie auf dem Server. */
-private fun searchKey(name: String): String = Normalizer.normalize(itemKey(name), Normalizer.Form.NFD).replace(accents, "")
+internal fun searchKey(name: String): String = Normalizer.normalize(itemKey(name), Normalizer.Form.NFD).replace(accents, "")
 
 /** Bis zu 10 Namen, die den Text enthalten und nicht auf der Liste stehen. [suggestions] ist nach Häufigkeit sortiert. */
 fun matchingSuggestions(text: String, suggestions: List<Suggestion>, items: List<Item>): List<String> {

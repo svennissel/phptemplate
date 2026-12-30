@@ -22,6 +22,8 @@ android_paket_bauen() {
     local angaben="${EINKAUF_SIGNATUR:-$HOME/.config/einkauf/signatur.properties}" werkzeuge
     [[ -f "$angaben" ]] || fehler "Signaturschlüssel fehlt. Bitte zuerst: ./dev android-key"
     grep -qs '^DEPLOY_URL=' "$WURZEL/.deploy.conf" || fehler "Server-Adresse fehlt. Bitte zuerst: ./dev deploy --vorschau"
+    # Die Fotos stehen nicht im Repository, gehören aber fest in die App.
+    bash "$WURZEL/scripts/katalog-fotos.sh"
     meldung "Android-App bauen"
     gradle -q :app:assembleRelease
     mkdir -p "$WURZEL/build/android"

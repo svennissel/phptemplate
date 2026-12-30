@@ -83,12 +83,12 @@ Die Liste wird immer auf dem Server gerendert; offline gilt nur die Warteschlang
   sortiert nach `usage_count DESC, last_added_at DESC`, max. 10.
 - Das Eingabefeld lädt Vorschläge 300 ms nach der letzten Eingabe in eine `<datalist>`.
 
-### 2.5 Datenmodell (Schema-Version 6)
+### 2.5 Datenmodell (Schema-Version 7)
 
 ```
 meta_info(key PK, value)                          – schema_version
 users(id PK, name, hash UNIQUE, is_admin, profile_image, created_at)
-shopping_lists(id PK, uuid UNIQUE NULL, name, created_at)
+shopping_lists(id PK, uuid UNIQUE NULL, name, catalog NULL, created_at)
 shopping_list_items(id PK, uuid UNIQUE NULL, list_id FK→shopping_lists ON DELETE CASCADE,
                     user_id FK→users ON DELETE SET NULL, name, amount ≥1 (Default 1), created_at)
 shopping_item_usage(PK(list_id, name), list_id FK→shopping_lists ON DELETE CASCADE,
@@ -107,7 +107,29 @@ Migrationen: `includes/db.php` liest `schema_version` und führt `sql/migration_
 Dateien existieren. `GET_LOCK` verhindert gleichzeitige Ausführung. Scheitert eine Anweisung, bleibt die Version stehen und der
 nächste Aufruf versucht es erneut; Anweisungen müssen deshalb wiederholbar sein (`IF NOT EXISTS`).
 
-### 2.6 Installation und Konfiguration
+### 2.6 Kataloge
+
+Ein Katalog ist eine feste Produktauswahl, z. B. `includes/catalogs/mcdonalds.json`; der Dateiname ist die Kennung in
+`shopping_lists.catalog`. `includes/catalog.php` liefert alle Kataloge im Stand der Android-App mit. Die Web-App zeigt solche Listen wie
+jede andere. Gründe: [Entscheidung 0006](../entscheidungen/0006-kataloge.md).
+
+| Feld | Bedeutung |
+|---|---|
+| `name`, `photo`, `photo_source` | Produktname, Dateiname in `uploads/katalog/`, Herkunft des Fotos |
+| `contents` | fester Inhalt, nur zur Anzeige |
+| `suggestions` | weitere Produkte mit `name`, `photo`, `photo_source`, bei Bedarf `options`: keine Kachel, nur Vorschlag im Eingabefeld |
+| `menu` | im Katalog: gemeinsame Menü-Optionen; beim Produkt `true`, wenn es das als Menü gibt. Der Server hängt sie an `options` an |
+| `options[].label` | Option, so wie sie im Eintrag steht; ohne Klammern und Kommas |
+| `options[].group` | aus einer Gruppe gilt höchstens eine Option |
+| `options[].required` | aus dieser Gruppe gilt immer genau eine, anfangs die erste |
+| `options[].needs` | erscheint nur, wenn die genannte Option gewählt ist |
+
+Die Fotos kommen beim Bau aus `public/uploads/katalog/` fest in die App. Kennt sie eines noch nicht, lädt sie es von dort vom Server.
+
+Ein Eintrag heißt „Produkt (Option, Option)“ in der Reihenfolge des Katalogs. Die App liest Foto und Optionen aus diesem Namen zurück.
+Wird ein Produkt oder eine Option umbenannt, bleiben vorhandene Einträge als gewöhnliche Artikel ohne Foto stehen.
+
+### 2.7 Installation und Konfiguration
 
 - Ohne `public/config.php` leitet jede Seite auf `installer.php`. Der Installer prüft die DB-Verbindung, spielt
   `sql/schema.sql` ein (wenn `meta_info` fehlt), legt den ersten Admin an, prüft das Twig-Cache-Verzeichnis,
@@ -126,7 +148,7 @@ Web-App und Android-App nutzen dieselbe Logik in `includes/operations.php`, nur 
 | `add_item` | `list_uuid` oder `list_id`, `name`, `item_uuid`, `amount` |
 | `update_item_amount` | `item_uuid` oder `item_id`, `delta` |
 | `delete_item` | `item_uuid` oder `item_id` |
-| `create_list` | `list_uuid`, `name` |
+| `create_list` | `list_uuid`, `name`, `catalog` (optional, unbekannte werden ignoriert) |
 | `delete_list` | `list_uuid`; nur von Admins, sonst `rejected` |
 
 - **Genau einmal:** Jede Änderung trägt eine `op_id`. Kommt sie erneut, liefert der Server das ursprüngliche Ergebnis.
@@ -144,9 +166,10 @@ Zugang über den Header `X-Einkauf-Zugang: <login-hash>`, ohne Cookies und Sitzu
 Fehler: `401` nicht angemeldet, `403` kein Admin, `405`, `400` ungültige Daten, `422` mit Meldung für Benutzer.
 
 ```
-POST sync.php     {known_state, operations: [{op_id, action, data}]}   höchstens 500
+POST sync.php     {known_state, known_catalogs, operations: [{op_id, action, data}]}   höchstens 500
                   → {results: [{op_id, status: applied|merged|rejected, item_uuid}], state, snapshot?}
-                  snapshot = {me, lists, items, users, suggestions}, fehlt, wenn known_state noch stimmt
+                  snapshot = {me, lists, items, users, suggestions, catalogs, catalog_state}, fehlt, wenn known_state noch stimmt
+                  catalogs fehlt, wenn known_catalogs = catalog_state
 GET  profile.php  → {id, name, is_admin, image, created_at, login_url}
 POST profile.php  multipart: profile_image, crop_data "x1,y1,x2,y2"
 GET  users.php    → {users: [{id, name, is_admin, image, login_url}]}

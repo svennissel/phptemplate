@@ -1,5 +1,6 @@
 package it.nissel.einkauf.data
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -9,10 +10,13 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
+/** [catalog] ist die Kennung eines [Catalog], wenn die Liste eine feste Produktauswahl hat. */
 @Entity(tableName = "lists")
-data class ShoppingList(@PrimaryKey val uuid: String, val name: String, val position: Int)
+data class ShoppingList(@PrimaryKey val uuid: String, val name: String, val position: Int, val catalog: String? = null)
 
 /** [deleteAt] ist gesetzt, solange sich das Löschen noch rückgängig machen lässt. */
 @Entity(tableName = "items", indices = [Index("listUuid")])
@@ -45,6 +49,7 @@ data class PendingOperation(
     val amount: Int? = null,
     val delta: Int? = null,
     val notBefore: Long = 0,
+    val catalog: String? = null,
 )
 
 @Entity(tableName = "meta")
@@ -163,8 +168,17 @@ interface ShoppingDao {
 
 @Database(
     entities = [ShoppingList::class, Item::class, User::class, Suggestion::class, PendingOperation::class, Meta::class],
-    version = 1,
+    version = 2,
+    autoMigrations = [AutoMigration(1, 2, spec = ForgetState::class)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): ShoppingDao
+}
+
+/**
+ * Die vorige Fassung hat Kataloge vom Server erhalten, aber nicht gespeichert. Ohne diesen Schritt gälte ihr Stand als
+ * aktuell und der Server schickte sie nicht noch einmal.
+ */
+class ForgetState : AutoMigrationSpec {
+    override fun onPostMigrate(db: SupportSQLiteDatabase) = db.execSQL("DELETE FROM meta WHERE `key` = 'state'")
 }

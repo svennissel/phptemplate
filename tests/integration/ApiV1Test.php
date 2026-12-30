@@ -50,7 +50,7 @@ class ApiV1Test extends IntegrationsTest
         $antwort = $this->sync([]);
         $stand = $antwort->daten()['snapshot'];
 
-        self::assertContains(['uuid' => $listeUuid, 'name' => 'API-Liste'], $stand['lists']);
+        self::assertContains(['uuid' => $listeUuid, 'name' => 'API-Liste', 'catalog' => null], $stand['lists']);
         $eintrag = array_values(array_filter($stand['items'], static fn (array $e): bool => $e['list_uuid'] === $listeUuid))[0];
         self::assertSame(['Milch', 3, null], [$eintrag['name'], $eintrag['amount'], $eintrag['user_id']]);
         $vorschlag = array_values(array_filter($stand['suggestions'], static fn (array $v): bool => $v['list_uuid'] === $listeUuid))[0];
@@ -144,6 +144,32 @@ class ApiV1Test extends IntegrationsTest
             array_column($antwort['results'], 'status')
         );
         self::assertSame([['name' => 'Gut', 'amount' => MAX_AMOUNT]], $this->eintraege($liste));
+    }
+
+    /** FA-1201 */
+    public function testListeMitKatalog(): void
+    {
+        [$mit, $unbekannt] = [createUuid(), createUuid()];
+        $stand = $this->sync([
+            $this->aenderung('create_list', ['list_uuid' => $mit, 'name' => 'McDonalds', 'catalog' => 'mcdonalds']),
+            $this->aenderung('create_list', ['list_uuid' => $unbekannt, 'name' => 'Unbekannt', 'catalog' => '../catalogs/mcdonalds']),
+        ])->daten()['snapshot'];
+        $kataloge = array_column($stand['lists'], 'catalog', 'uuid');
+        self::assertSame(['mcdonalds', null], [$kataloge[$mit], $kataloge[$unbekannt]]);
+
+        $katalog = array_column($stand['catalogs'], null, 'id')['mcdonalds'];
+        self::assertSame('McDonalds', $katalog['name']);
+        $produkt = array_column($katalog['products'], null, 'name')['Big Mac'];
+        self::assertContains(['label' => 'ohne Käse'], $produkt['options']);
+        self::assertContains(['label' => 'Ketchup', 'group' => 'Soße', 'needs' => 'Menü small mit Pommes'], $produkt['options']);
+        self::assertSame('big-mac.webp', $produkt['photo']);
+        self::assertContains(['name' => 'Fanta', 'photo' => 'fanta.webp'], $katalog['suggestions']);
+
+        // NFA-06: Einen bekannten Katalog schickt der Server nicht noch einmal.
+        $browser = new Browser(zugang: self::NUTZER);
+        $browser->json('api/v1/sync.php', (string) json_encode(['known_catalogs' => $stand['catalog_state']]));
+        self::assertArrayNotHasKey('catalogs', $browser->daten()['snapshot']);
+        self::assertSame($stand['catalog_state'], $browser->daten()['snapshot']['catalog_state']);
     }
 
     /** FA-204 */

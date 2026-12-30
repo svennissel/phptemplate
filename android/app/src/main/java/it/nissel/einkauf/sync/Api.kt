@@ -3,6 +3,7 @@ package it.nissel.einkauf.sync
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import it.nissel.einkauf.data.Catalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.SerialName
@@ -23,6 +24,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 data class SyncRequest(
     @SerialName("known_state") val knownState: String?,
     val operations: List<OperationDto>,
+    @SerialName("known_catalogs") val knownCatalogs: String? = null,
 )
 
 @Serializable
@@ -35,6 +37,7 @@ data class OperationData(
     val name: String? = null,
     val amount: Int? = null,
     val delta: Int? = null,
+    val catalog: String? = null,
 )
 
 @Serializable
@@ -59,13 +62,16 @@ data class Snapshot(
     val items: List<ItemDto>,
     val users: List<UserDto>,
     val suggestions: List<SuggestionDto>,
+    /** Fehlt, wenn sich die Kataloge seit [catalogState] nicht geändert haben. */
+    val catalogs: List<Catalog>? = null,
+    @SerialName("catalog_state") val catalogState: String? = null,
 )
 
 @Serializable
 data class Me(val id: Int, val name: String, @SerialName("is_admin") val isAdmin: Boolean, val image: String? = null)
 
 @Serializable
-data class ListDto(val uuid: String, val name: String)
+data class ListDto(val uuid: String, val name: String, val catalog: String? = null)
 
 @Serializable
 data class ItemDto(
@@ -164,6 +170,8 @@ class Api(val server: HttpUrl, private val client: OkHttpClient = defaultClient(
     }
 
     fun imageUrl(image: String): String = resolve("uploads/logos/$image").toString()
+
+    fun productPhotoUrl(photo: String): String = resolve("uploads/katalog/$photo").toString()
 
     private fun resolve(path: String): HttpUrl {
         val url = server.resolve(path) ?: throw IOException("Ungültiger Pfad")

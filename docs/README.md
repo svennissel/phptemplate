@@ -24,6 +24,7 @@ Jede Information steht nur an einer Stelle, alle anderen verlinken dorthin. `./d
 - [0003 Synchronisation mit vollständigem Stand](entscheidungen/0003-synchronisation.md)
 - [0004 Native Android-App mit eigenem Update-Weg](entscheidungen/0004-android-app.md)
 - [0005 Push über Firebase, gesendet mit reinem PHP](entscheidungen/0005-push.md)
+- [0006 Feste Produktauswahl als Katalog](entscheidungen/0006-kataloge.md)
 
 ## Aktuelle Arbeit
 
