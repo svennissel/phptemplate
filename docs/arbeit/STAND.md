@@ -11,13 +11,11 @@ Aktualisiert: 30.12.2026
 - `./dev android-start` startet Emulator und App
 - Lokale Entwicklung über HTTPS auf Port 8473 mit `mkcert`, auch für die Debug-App
 - Review der gesamten Änderung, Funde behoben
-- Einkaufzettel mit fester Produktauswahl, zuerst McDonalds (FA-1201 bis FA-1205). Noch nicht veröffentlicht: `./dev deploy`,
-  `./dev katalog-fotos --server`, dann die App. Weitere Produkte folgen
-- Admins löschen Einkaufzettel in der Android-App durch langes Drücken (FA-204). Noch nicht veröffentlicht: zuerst die Web-App,
-  dann die App, sonst lehnt der Server das Löschen ab
+- Einkaufzettel mit fester Produktauswahl, zuerst McDonalds (FA-1201 bis FA-1205). Weitere Produkte folgen
+- Admins löschen Einkaufzettel in der Android-App durch langes Drücken (FA-204)
 
-Die Web-App ist seit 25.12.2026 mit Schema 6 auf dem Server. Die Android-App ist seit demselben Tag veröffentlicht, zuerst
-als 1.0.1, aktuell als 1.0.3, und läuft auf dem ersten Handy (Fairphone 4, Android 15). Auf GitHub ist noch nichts davon.
+Die Web-App ist seit 25.12.2026 auf dem Server, seit 30.12.2026 mit Schema 7. Die Android-App ist seit 25.12.2026 veröffentlicht,
+aktuell als 1.1.0, und läuft auf dem ersten Handy (Fairphone 4, Android 15). Alles liegt auf GitHub im Branch `einkauf`.
 
 ## In Arbeit
 
