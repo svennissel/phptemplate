@@ -69,16 +69,27 @@ class ShoppingStore(private val db: AppDatabase, private val now: () -> Long = S
     /** Gibt einem Eintrag andere Optionen. Steht das Ergebnis schon auf der Liste, zählt die Menge dort dazu. */
     suspend fun changeProduct(itemUuid: String, name: String) = db.withTransaction {
         val item = dao.item(itemUuid) ?: return@withTransaction
-        if (item.deleteAt != null || itemKey(item.name) == itemKey(name)) return@withTransaction
-        val target = findItem(item.listUuid, name)
+        if (itemKey(item.name) != itemKey(name)) replace(item, item.listUuid, name)
+    }
+
+    /** Verschiebt einen Eintrag auf eine andere Liste. Steht er dort schon, zählt die Menge dort dazu. */
+    suspend fun moveItem(itemUuid: String, listUuid: String) = db.withTransaction {
+        val item = dao.item(itemUuid) ?: return@withTransaction
+        // Gibt es die andere Liste nicht mehr, bleibt der Eintrag, wo er ist.
+        if (item.listUuid != listUuid && dao.list(listUuid) != null) replace(item, listUuid, item.name)
+    }
+
+    private suspend fun replace(item: Item, listUuid: String, name: String) {
+        if (item.deleteAt != null) return
+        val target = findItem(listUuid, name)
         if (target != null && target.deleteAt == null) {
             changeAmount(target.uuid, item.amount)
         } else {
-            val added = addItem(item.listUuid, name, item.amount) ?: return@withTransaction
+            val added = addItem(listUuid, name, item.amount) ?: return
             // Der Eintrag war gerade am Verschwinden, seine alte Menge zählt nicht mehr.
             if (target != null) changeAmount(added.uuid, item.amount - target.amount)
         }
-        perform(PendingOperation(opId = newUuid(), action = DELETE_ITEM, itemUuid = itemUuid))
+        perform(PendingOperation(opId = newUuid(), action = DELETE_ITEM, itemUuid = item.uuid))
     }
 
     suspend fun changeAmount(itemUuid: String, delta: Int) = db.withTransaction {

@@ -1,6 +1,6 @@
 # Stand der Arbeit
 
-Aktualisiert: 30.12.2026
+Aktualisiert: 01.01.2027
 
 ## Erledigt
 
@@ -13,6 +13,7 @@ Aktualisiert: 30.12.2026
 - Review der gesamten Änderung, Funde behoben
 - Einkaufzettel mit fester Produktauswahl, zuerst McDonalds (FA-1201 bis FA-1205). Weitere Produkte folgen
 - Admins löschen Einkaufzettel in der Android-App durch langes Drücken (FA-204)
+- Android-App: Einträge durch langes Drücken kopieren oder auf einen anderen Einkaufzettel verschieben (FA-309)
 
 Die Web-App ist seit 25.12.2026 auf dem Server, seit 30.12.2026 mit Schema 7. Die Android-App ist seit 25.12.2026 veröffentlicht,
 aktuell als 1.1.0, und läuft auf dem ersten Handy (Fairphone 4, Android 15). Alles liegt auf GitHub im Branch `einkauf`.

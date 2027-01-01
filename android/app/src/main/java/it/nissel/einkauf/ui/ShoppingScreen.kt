@@ -11,7 +11,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,8 +69,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -79,7 +76,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -127,6 +123,7 @@ interface ShoppingActions {
     suspend fun createList(name: String, catalog: String?): String?
     suspend fun addProduct(listUuid: String, name: String): AddedItem?
     fun changeProduct(item: Item, name: String)
+    fun moveItem(item: Item, list: ShoppingList)
     fun deleteList(list: ShoppingList)
     fun changeAmount(item: Item, delta: Int)
     fun delete(item: Item)
@@ -147,6 +144,7 @@ fun ShoppingRoute(me: Me, request: ListRequest?, requestDone: () -> Unit, openPr
             override suspend fun createList(name: String, catalog: String?) = save { app.store.createList(name, catalog) }
             override suspend fun addProduct(listUuid: String, name: String) = save { app.store.addProduct(listUuid, name) }
             override fun changeProduct(item: Item, name: String) = change { app.store.changeProduct(item.uuid, name) }
+            override fun moveItem(item: Item, list: ShoppingList) = change { app.store.moveItem(item.uuid, list.uuid) }
             override fun deleteList(list: ShoppingList) = change { app.store.deleteList(list.uuid) }
             override fun changeAmount(item: Item, delta: Int) = change { app.store.changeAmount(item.uuid, delta) }
             override fun delete(item: Item) = change { app.store.delete(item.uuid) }
@@ -307,11 +305,12 @@ fun ShoppingScreen(
                 HorizontalPager(pager, Modifier.weight(1f), key = { lists.getOrNull(it)?.uuid ?: it }) { page ->
                     val list = state.lists.getOrNull(page) ?: return@HorizontalPager
                     val items = state.items[list.uuid].orEmpty()
+                    val otherLists = state.lists.filter { it.uuid != list.uuid }
                     val pageCatalog = state.catalogs[list.catalog]
                     if (pageCatalog == null) {
-                        ItemList(items, highlight, added, actions)
+                        ItemList(items, otherLists, highlight, added, actions)
                     } else {
-                        CatalogList(pageCatalog, items, added, actions, choose = { choose(list, it, searched = false) }) { item, selection ->
+                        CatalogList(pageCatalog, items, otherLists, added, actions, choose = { choose(list, it, searched = false) }) { item, selection ->
                             sheet = OpenSheet(selection.product.name, selection.options, item.uuid)
                         }
                     }
@@ -376,27 +375,14 @@ private fun ListTabs(lists: List<ShoppingList>, selected: Int, delete: ((Shoppin
     }
 }
 
-/** Titel, solange es höchstens eine Liste gibt. Reagiert nur auf langes Drücken und meldet sich deshalb nicht als Schaltfläche. */
+/** Titel, solange es höchstens eine Liste gibt. */
 @Composable
 private fun ListTitle(list: ShoppingList?, delete: ((ShoppingList) -> Unit)?) {
     val haptics = LocalHapticFeedback.current
-    val currentDelete by rememberUpdatedState(delete)
     val longPress = if (list == null || delete == null) {
         Modifier
     } else {
-        Modifier
-            .pointerInput(list) {
-                detectTapGestures(onLongPress = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    currentDelete?.invoke(list)
-                })
-            }
-            .semantics {
-                onLongClick(DELETE_LIST) {
-                    currentDelete?.invoke(list)
-                    true
-                }
-            }
+        Modifier.onLongPress(list, DELETE_LIST, haptics) { delete(list) }
     }
     Box(longPress.heightIn(min = 48.dp), Alignment.CenterStart) {
         Text(list?.name ?: "Einkauf", maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -445,7 +431,7 @@ private fun EmptyHint(text: String) {
 class ScrollTarget(val uuid: String)
 
 @Composable
-private fun ItemList(items: List<Item>, highlight: String?, added: ScrollTarget?, actions: ShoppingActions) {
+private fun ItemList(items: List<Item>, otherLists: List<ShoppingList>, highlight: String?, added: ScrollTarget?, actions: ShoppingActions) {
     if (items.isEmpty()) return EmptyHint("Nichts einzukaufen.\nFüge unten den ersten Artikel hinzu.")
     val listState = rememberLazyListState()
     val currentItems by rememberUpdatedState(items)
@@ -463,24 +449,29 @@ private fun ItemList(items: List<Item>, highlight: String?, added: ScrollTarget?
     }
     LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(12.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(items, key = { it.uuid }) { item ->
-            ItemRow(item, item.uuid == highlight, actions, Modifier.animateItem())
+            ItemMenu(item, otherLists, actions, Modifier.animateItem()) { openMenu ->
+                ItemRow(item, item.uuid == highlight, actions, openMenu)
+            }
         }
     }
 }
 
 @Composable
-private fun ItemRow(item: Item, highlighted: Boolean, actions: ShoppingActions, modifier: Modifier) {
+private fun ItemRow(item: Item, highlighted: Boolean, actions: ShoppingActions, openMenu: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
     val deleting = item.deleteAt != null
     val color by animateColorAsState(
         if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         tween(if (highlighted) 100 else 600),
         label = "Hervorhebung",
     )
-    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = color)) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = color)) {
+        Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 item.name,
-                Modifier.weight(1f).padding(vertical = 14.dp),
+                Modifier.weight(1f)
+                    .then(if (deleting) Modifier else Modifier.onLongPress(item.uuid, OPEN_ITEM_MENU, haptics, openMenu))
+                    .padding(start = 16.dp, top = 14.dp, bottom = 14.dp),
                 if (deleting) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyLarge,
                 textDecoration = if (deleting) TextDecoration.LineThrough else null,

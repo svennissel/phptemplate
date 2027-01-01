@@ -1,7 +1,7 @@
 package it.nissel.einkauf.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -65,6 +66,7 @@ import it.nissel.einkauf.data.Item
 import it.nissel.einkauf.data.Option
 import it.nissel.einkauf.data.Product
 import it.nissel.einkauf.data.Selection
+import it.nissel.einkauf.data.ShoppingList
 import it.nissel.einkauf.data.selectionOf
 
 /**
@@ -83,6 +85,7 @@ val sheetSaver = listSaver<OpenSheet?, String>(
 fun CatalogList(
     catalog: Catalog,
     items: List<Item>,
+    otherLists: List<ShoppingList>,
     added: ScrollTarget?,
     actions: ShoppingActions,
     choose: (Product) -> Unit,
@@ -119,8 +122,10 @@ fun CatalogList(
         }
         items(items, { it.uuid }, { GridItemSpan(maxLineSpan) }) { item ->
             val selection = selections[item.uuid]
-            SelectedRow(item, selection, actions, Modifier.animateItem()) {
-                if (selection != null) edit(item, selection)
+            ItemMenu(item, otherLists, actions, Modifier.animateItem()) { openMenu ->
+                SelectedRow(item, selection, actions, openMenu) {
+                    if (selection != null) edit(item, selection)
+                }
             }
         }
         item("Auswahl", { GridItemSpan(maxLineSpan) }) { Heading("Auswahl") }
@@ -211,15 +216,25 @@ private fun ProductTile(product: Product, count: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SelectedRow(item: Item, selection: Selection?, actions: ShoppingActions, modifier: Modifier, edit: () -> Unit) {
+private fun SelectedRow(item: Item, selection: Selection?, actions: ShoppingActions, openMenu: () -> Unit, edit: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
     val deleting = item.deleteAt != null
-    val editable = !deleting && selection != null && selection.product.options.isNotEmpty()
+    val gestures = when {
+        deleting -> Modifier
+        selection != null && selection.product.options.isNotEmpty() -> Modifier.combinedClickable(
+            onClickLabel = "Optionen ändern",
+            onLongClickLabel = OPEN_ITEM_MENU,
+            onLongClick = openMenu,
+            onClick = edit,
+        )
+        else -> Modifier.onLongPress(item.uuid, OPEN_ITEM_MENU, haptics, openMenu)
+    }
     val decoration = if (deleting) TextDecoration.LineThrough else null
-    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier.weight(1f).heightIn(min = 64.dp)
-                    .clickable(editable, onClickLabel = "Optionen ändern", onClick = edit)
+                    .then(gestures)
                     .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
                 Arrangement.spacedBy(10.dp),
                 Alignment.CenterVertically,

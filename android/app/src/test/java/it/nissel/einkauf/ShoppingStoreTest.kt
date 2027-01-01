@@ -212,6 +212,44 @@ class ShoppingStoreTest {
     }
 
     @Test
+    fun `FA-309 Verschieben nimmt die Menge mit und addiert sie zu Vorhandenem`() = test {
+        val other = store.createList("Baumarkt")!!
+        store.changeAmount(MILK, 1)
+        store.moveItem(MILK, other)
+        assertEquals(emptyList<String>(), store.shown())
+        assertEquals(listOf("2 Milch"), store.itemsNow(other).map { "${it.amount} ${it.name}" })
+
+        store.addItem(LIST, "milch", 3)
+        store.moveItem(store.itemsNow().single().uuid, other)
+        assertEquals(emptyList<String>(), store.shown())
+        assertEquals(listOf("5 Milch"), store.itemsNow(other).map { "${it.amount} ${it.name}" })
+
+        // Der Server bekommt dieselben Schritte und kommt zum selben Ergebnis.
+        receive(emptyList(), response(snapshot(milk())))
+        assertEquals(emptyList<String>(), store.shown())
+        assertEquals(listOf("5 Milch"), store.itemsNow(other).map { "${it.amount} ${it.name}" })
+    }
+
+    @Test
+    fun `FA-309 Verschieben auf einen gerade verschwindenden Artikel nimmt nur die neue Menge`() = test {
+        val other = store.createList("Baumarkt")!!
+        store.addItem(other, "Milch", 7)
+        store.delete(store.itemsNow(other).single().uuid)
+        store.moveItem(MILK, other)
+        val moved = store.itemsNow(other).single()
+        assertEquals(1, moved.amount)
+        assertNull(moved.deleteAt)
+    }
+
+    @Test
+    fun `FA-309 Ohne gültiges Ziel bleibt der Eintrag unverändert`() = test {
+        store.moveItem(MILK, LIST)
+        store.moveItem(MILK, "00000000-0000-4000-8000-0000000000ff")
+        assertEquals(listOf("1 Milch"), store.shown())
+        assertEquals(0, store.pendingCount.first())
+    }
+
+    @Test
     fun `Anmeldung einer anderen Person entfernt alte Daten, dieselbe behält sie`() = test {
         store.addItem(LIST, "Brot")
         store.revoke()

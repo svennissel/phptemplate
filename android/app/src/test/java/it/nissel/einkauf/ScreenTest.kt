@@ -1,6 +1,7 @@
 package it.nissel.einkauf
 
 import android.app.Activity
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
@@ -75,6 +76,7 @@ class ScreenTest {
             override suspend fun createList(name: String, catalog: String?) = store.createList(name, catalog)
             override suspend fun addProduct(listUuid: String, name: String) = store.addProduct(listUuid, name)
             override fun changeProduct(item: Item, name: String) = runBlocking { store.changeProduct(item.uuid, name) }
+            override fun moveItem(item: Item, list: ShoppingList) = runBlocking { store.moveItem(item.uuid, list.uuid) }
             override fun deleteList(list: ShoppingList) = runBlocking { store.deleteList(list.uuid) }
             override fun changeAmount(item: Item, delta: Int) = runBlocking { store.changeAmount(item.uuid, delta) }
             override fun delete(item: Item) = runBlocking { store.delete(item.uuid) }
@@ -249,6 +251,57 @@ class ScreenTest {
         waitFor("Baumarkt")
         compose.onNodeWithText("Baumarkt").performTouchInput { longClick() }
         compose.onNodeWithText("„Baumarkt“ löschen?").assertDoesNotExist()
+    }
+
+    private fun clipboard() =
+        compose.activity.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString()
+
+    @Test
+    fun `FA-309 Langes Drücken kopiert den Namen oder verschiebt den Eintrag`() {
+        showList()
+        compose.onNodeWithText("Milch").performTouchInput { longClick() }
+        compose.onNodeWithText("Verschieben in", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Kopieren").performClick()
+        compose.waitForIdle()
+        assertEquals("Milch", clipboard())
+        compose.onNodeWithText("Kopieren").assertDoesNotExist()
+
+        val lists = runBlocking { listOf("Baumarkt", "Drogerie").map { store.createList(it)!! } }
+        waitFor("Drogerie")
+        compose.onNodeWithText("Milch").performTouchInput { longClick() }
+        compose.onNodeWithText("Verschieben in „Supermarkt“").assertDoesNotExist()
+        compose.onNodeWithText("Verschieben in „Baumarkt“").assertIsDisplayed()
+        compose.onNodeWithText("Verschieben in „Drogerie“").performClick()
+        waitFor("Nichts einzukaufen.\nFüge unten den ersten Artikel hinzu.")
+        assertEquals(listOf("Milch"), runBlocking { store.itemsNow(lists[1]).map { it.name } })
+    }
+
+    @Test
+    fun `FA-309 Ein Eintrag, der gerade gelöscht wird, hat kein Menü`() {
+        showList()
+        compose.onNodeWithContentDescription("Milch: Löschen").performClick()
+        waitFor("Rückgängig")
+        compose.onNodeWithText("Milch").performTouchInput { longClick() }
+        compose.onNodeWithText("Kopieren").assertDoesNotExist()
+    }
+
+    @Test
+    fun `FA-309 Menü bei fester Produktauswahl, mit und ohne Optionen`() {
+        showList(catalog = true)
+        runBlocking {
+            store.addProduct(LIST, "Nuggets (6er)")
+            store.addItem(LIST, "Servietten")
+        }
+        waitFor("Servietten")
+        compose.onNodeWithText("Servietten").performTouchInput { longClick() }
+        compose.onNodeWithText("Kopieren").performClick()
+        compose.waitForIdle()
+        assertEquals("Servietten", clipboard())
+        compose.onNodeWithText("6er").performTouchInput { longClick() }
+        compose.onNodeWithText("Übernehmen").assertDoesNotExist()
+        compose.onNodeWithText("Kopieren").performClick()
+        compose.waitForIdle()
+        assertEquals("Nuggets (6er)", clipboard())
     }
 
     @Test

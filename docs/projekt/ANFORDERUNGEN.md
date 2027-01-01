@@ -43,6 +43,7 @@ Es gibt eine Web-App und eine Android-App auf denselben Daten. Ohne Zusatz gilt 
 | FA-306 | Web-App: Die Kopfzeile zeigt, wer Einträge auf der Liste hat. Ein Profilbild lässt sich groß ansehen. | Test |
 | FA-307 | Steht ein Artikel schon auf der Liste, wird er hervorgehoben statt doppelt angelegt. Ein begonnenes Löschen wird dabei zurückgenommen. Tragen zwei Personen offline dasselbe ein, bleibt ein Eintrag mit der größeren Menge. | Test |
 | FA-308 | Android-App: Nach dem Hinzufügen, getippt, gesprochen oder als Vorschlag, scrollt die Liste zum neuen Eintrag. Er bleibt sichtbar, auch wenn die Tastatur aufgeht, bis man selbst scrollt. | Test |
+| FA-309 | Android-App: Langes Drücken auf einen Eintrag öffnet ein Menü. „Kopieren“ legt den Namen ohne Menge in die Zwischenablage. Für jeden anderen Einkaufzettel gibt es „Verschieben in …“: Der Eintrag wechselt sofort mit seiner Menge dorthin. Steht der Artikel dort schon, werden die Mengen addiert. | Test |
 
 ## Vorschläge
 
