@@ -16,7 +16,7 @@ Aktualisiert: 01.01.2027
 - Android-App: Einträge durch langes Drücken kopieren oder auf einen anderen Einkaufzettel verschieben (FA-309)
 
 Die Web-App ist seit 25.12.2026 auf dem Server, seit 30.12.2026 mit Schema 7. Die Android-App ist seit 25.12.2026 veröffentlicht,
-aktuell als 1.1.0, und läuft auf dem ersten Handy (Fairphone 4, Android 15). Alles liegt auf GitHub im Branch `einkauf`.
+aktuell als 1.2.0, und läuft auf dem ersten Handy (Fairphone 4, Android 15). Alles liegt auf GitHub im Branch `einkauf`.
 
 ## In Arbeit
 
