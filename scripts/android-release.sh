@@ -3,7 +3,7 @@
 #
 # Aufruf: ./dev android-release <version> "<Änderungen>"   z. B. ./dev android-release 1.1 "Schnellerer Start"
 #         ./dev android-release --vorschau                 aktuelle Fassung bauen und zeigen, was übertragen würde
-# Erhöht die Version, prüft, baut, signiert und legt die App nach Rückfrage auf den Server. Die Handys holen sie sich selbst.
+# Erhöht die Version, prüft, baut, signiert und legt die App ohne Rückfrage auf den Server. Die Handys holen sie sich selbst.
 # Zurück zu einer alten Fassung geht nur als neue, höhere Version.
 source "$(dirname "${BASH_SOURCE[0]}")/lib/gemeinsam.sh"
 source "$WURZEL/scripts/lib/deploy_config.sh"
@@ -19,7 +19,6 @@ if [[ "$1" == --vorschau ]]; then
     vorschau=1
 else
     [[ "$1" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || fehler "Ungültige Version: $1"
-    [[ -t 0 ]] || fehler "Veröffentlichen geht nur mit Rückfrage im Terminal."
     [[ -z "$(git status --porcelain -- android public)" ]] || fehler "In android/ oder public/ gibt es nicht committete Änderungen."
     hinweise="${2:-}"
     code="$(android_version code)"
@@ -67,7 +66,6 @@ cat "$ablage/app/version.json"
 uebertragen --dry-run "$ablage/" "$ziel"
 [[ "$vorschau" == 0 ]] || exit 0
 
-bestaetigen "Version $1 jetzt für alle Handys veröffentlichen?" || fehler "Abgebrochen, der Server ist unverändert."
 uebertragen --exclude=version.json "$ablage/" "$ziel"
 trap - EXIT
 uebertragen "$ablage/app/version.json" "${ziel}app/"

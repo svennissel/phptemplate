@@ -96,7 +96,9 @@ Die Fotos gehören den Herstellern und kommen nicht ins Repository. Fehlt eines 
 ```
 
 Auf dem Server entstehen `app/einkauf-<code>.apk`, `app/version.json` und `.well-known/assetlinks.json`. Erst auf dem eigenen Handy
-ausprobieren: `./dev android-build --install`. Danach `android/version.properties` committen.
+ausprobieren: `./dev android-build --install`.
+`./dev android-release` veröffentlicht ohne Rückfrage; was übertragen würde, zeigt `--vorschau`. Danach `android/version.properties`
+committen.
 
 ### Neues Handy
 
